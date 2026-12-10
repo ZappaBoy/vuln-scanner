@@ -41,6 +41,7 @@ class _EnvSettings(BaseSettings):
     llm_max_retries: int | None = None
     llm_temperature: float | None = None
     llm_top_p: float | None = None
+    llm_thinking_effort: str | None = None
     llm_max_tokens: int | None = None
     llm_frequency_penalty: float | None = None
     llm_presence_penalty: float | None = None
@@ -408,6 +409,8 @@ def load_config(args: Namespace) -> AppConfig:
         llm["temperature"] = env.llm_temperature
     if env.llm_top_p is not None:
         llm["top_p"] = env.llm_top_p
+    if env.llm_thinking_effort is not None:
+        llm["thinking_effort"] = env.llm_thinking_effort
     if env.llm_max_tokens is not None:
         llm["max_tokens"] = env.llm_max_tokens
     if env.llm_frequency_penalty is not None:

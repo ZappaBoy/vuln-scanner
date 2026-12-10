@@ -102,6 +102,14 @@ def test_llm_model_cli():
     assert config.llm.model == "gpt-4o"
 
 
+def test_llm_thinking_effort_env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("VS_LLM_THINKING_EFFORT", "high")
+    config = load_config(_args())
+    assert config.llm.thinking_effort == "high"
+    assert config.build_llm_config().thinking_effort == "high"
+
+
 def test_openai_api_key_fallback(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test-123")
     config = load_config(_args())

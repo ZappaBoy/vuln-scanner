@@ -119,6 +119,20 @@ class TestLLMConfig:
         assert cfg.in_scope("checkov", "iac") is False
         assert cfg.in_scope("sqlmap", "web") is True
 
+    def test_thinking_effort_is_forwarded_as_top_level_request_field(self):
+        from vuln_scanner.llm.client import LLMClient
+
+        client = LLMClient.__new__(LLMClient)
+        client._config = _config(thinking_effort="high", extra_body={"top_k": 40})
+        response = MagicMock()
+        response.choices[0].message.content = '{"ok": true}'
+        client._client = MagicMock()
+        client._client.chat.completions.create.return_value = response
+
+        assert client.complete_json("system", "user") == {"ok": True}
+        call = client._client.chat.completions.create.call_args
+        assert call.kwargs["extra_body"] == {"top_k": 40, "thinking_effort": "high"}
+
 
 # ─── LLMAnalyzer (mocked client) ──────────────────────────────────────────────
 

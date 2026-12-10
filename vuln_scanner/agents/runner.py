@@ -407,11 +407,19 @@ class AgentOrchestrator:
         kw: dict[str, Any] = {}
         temp = agent_cfg.temperature if agent_cfg.temperature is not None else self._llm.temperature
         top_p = agent_cfg.top_p if agent_cfg.top_p is not None else self._llm.top_p
+        thinking_effort = (
+            agent_cfg.thinking_effort if agent_cfg.thinking_effort is not None else self._llm.thinking_effort
+        )
         max_tokens = agent_cfg.max_tokens if agent_cfg.max_tokens is not None else self._llm.max_tokens
         if temp is not None:
             kw["temperature"] = temp
         if top_p is not None:
             kw["top_p"] = top_p
+        extra_body = dict(self._llm.extra_body)
+        if thinking_effort is not None:
+            extra_body["thinking_effort"] = thinking_effort
+        if extra_body:
+            kw["extra_body"] = extra_body
         if max_tokens is not None:
             kw["max_tokens"] = max_tokens
         return kw or None

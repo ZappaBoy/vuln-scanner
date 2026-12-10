@@ -56,6 +56,7 @@ class LLMConfig(BaseModel):
     # Sampling — all OpenAI-compatible, passed straight through
     temperature: float | None = None
     top_p: float | None = None
+    thinking_effort: str | None = None
     max_tokens: int | None = None
     frequency_penalty: float | None = None
     presence_penalty: float | None = None

@@ -296,6 +296,7 @@ class AgentConfig(BaseModel):
     model: str = Field("", description="Model override; empty inherits from LLMConfig.")
     temperature: float | None = Field(None, description="Sampling temperature override.")
     top_p: float | None = Field(None, description="Nucleus-sampling override.")
+    thinking_effort: str | None = Field(None, description="Thinking-effort override; empty inherits from LLMConfig.")
     max_tokens: int | None = Field(None, description="Per-request sampling token cap.")
     timeout: int = Field(600, description="Wall-clock seconds for the whole agent run.")
     max_tool_calls: int = Field(40, description="Hard tool-call ceiling that triggers a summary.")

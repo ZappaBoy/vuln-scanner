@@ -1,7 +1,7 @@
 services:
 
   scanner:
-    image: ghcr.io/zappaboy/vuln-scanner:latest
+    image: ghcr.io/zappaboy/vuln-scanner:0.2.4
     pull_policy: missing
     build:
       context: .

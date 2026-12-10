@@ -52,8 +52,11 @@ class LLMClient:
             kw["seed"] = cfg.seed
         if cfg.stop is not None:
             kw["stop"] = cfg.stop
-        if cfg.extra_body:
-            kw["extra_body"] = cfg.extra_body
+        if cfg.extra_body or cfg.thinking_effort is not None:
+            extra_body = dict(cfg.extra_body)
+            if cfg.thinking_effort is not None:
+                extra_body["thinking_effort"] = cfg.thinking_effort
+            kw["extra_body"] = extra_body
         return kw
 
     def complete_json(self, system: str, user: str) -> dict[str, Any]:

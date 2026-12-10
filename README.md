@@ -382,6 +382,7 @@ model     = "gpt-4o"        # REQUIRED when LLM is active — no default
 # Sampling parameters (all OpenAI-compatible)
 temperature = 0.2
 top_p       = 0.95
+thinking_effort = "high"  # optional; env: VS_LLM_THINKING_EFFORT; sent as a top-level request field
 max_tokens  = 4096
 # top_k and other non-standard params go in extra_body:
 # [llm.extra_body]
@@ -402,6 +403,7 @@ model    = "llama3.2"
 base_url = "http://localhost:8000/v1"
 api_key  = "token-abc123"
 model    = "meta-llama/Meta-Llama-3-8B-Instruct"
+thinking_effort = "high"
 ```
 
 ### Feature matrix
@@ -555,6 +557,7 @@ timeout        = 600        # wall-clock seconds
 max_tool_calls = 40
 # system_prompt = "..."     # optional; overrides the built-in default
 # model         = "gpt-4o"  # optional; else inherits [llm].model
+# thinking_effort = "high"  # optional; overrides [llm].thinking_effort
 
 [[agents.agents]]
 name               = "operator"

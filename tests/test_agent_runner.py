@@ -76,6 +76,22 @@ def test_no_active_agents_returns_empty(tmp_path, monkeypatch):
     assert orch.run(_assessment()) == []
 
 
+def test_agent_thinking_effort_inherits_and_allows_override(tmp_path):
+    agent = AgentConfig(name="hunter", kind=AgentKind.BUG_BOUNTY)
+    orch = _orch(tmp_path, [agent], model=TestModel())
+    orch._llm.thinking_effort = "high"
+    orch._llm.extra_body = {"top_k": 40}
+
+    assert orch._model_settings(agent) == {
+        "extra_body": {"top_k": 40, "thinking_effort": "high"},
+    }
+
+    agent.thinking_effort = "low"
+    assert orch._model_settings(agent) == {
+        "extra_body": {"top_k": 40, "thinking_effort": "low"},
+    }
+
+
 # ── Happy path with TestModel ─────────────────────────────────────────────────
 
 

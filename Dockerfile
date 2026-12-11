@@ -37,7 +37,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go install github.com/projectdiscovery/uncover/cmd/uncover@latest                         && \
     go install github.com/projectdiscovery/asnmap/cmd/asnmap@latest                           && \
     go install github.com/projectdiscovery/cdncheck/cmd/cdncheck@latest                       && \
-    go install github.com/projectdiscovery/cloudlist/cmd/cloudlist@latest
+    go install github.com/projectdiscovery/cloudlist/cmd/cloudlist@latest                     && \
+    go install github.com/edoardottt/csprecon/cmd/csprecon@latest
 
 # KICS is built from source to get the binary plus its on-disk query/library assets.
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -213,10 +214,10 @@ RUN RHVER=1.0.11 && \
     done
 
 # infer (Meta static analyser)
-RUN INFER_VER=$(curl -s https://api.github.com/repos/facebook/infer/releases/latest \
+RUN INFER_VER=$(curl -sL https://api.github.com/repos/meta/infer/releases/latest \
     | grep '"tag_name"' | cut -d'"' -f4) && \
     [ -n "$INFER_VER" ] && \
-    curl -sL "https://github.com/facebook/infer/releases/download/${INFER_VER}/infer-linux-x86_64-${INFER_VER}.tar.xz" \
+    curl -sL "https://github.com/meta/infer/releases/download/${INFER_VER}/infer-linux-x86_64-${INFER_VER}.tar.xz" \
     -o /tmp/infer.tar.xz && \
     tar -xf /tmp/infer.tar.xz -C /opt/ && \
     mv /opt/infer-linux-x86_64-${INFER_VER} /opt/infer && \
@@ -237,7 +238,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # apps/lib/ dependency dir), not a zip. Download it, extract it, and wrap the
 # server scanner — which the tool drives with `-connect host:port` — as the
 # TLS-Scanner command.
-RUN TLS_URL=$(curl -s https://api.github.com/repos/tls-attacker/TLS-Scanner/releases/latest \
+RUN TLS_URL=$(curl -sL "https://api.github.com/repos/tls-attacker/TLS-Scanner/releases?per_page=20" \
     | grep '"browser_download_url"' | grep 'apps\.tar\.gz"' | head -1 | cut -d'"' -f4) && \
     [ -n "$TLS_URL" ] && \
     mkdir -p /opt/tls-scanner && \
@@ -268,15 +269,6 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     clone_reqs https://github.com/maaaaz/androwarn          /opt/androwarn && mkwrap androwarn /opt/androwarn/androwarn.py && \
     pip install --break-system-packages \
         beautifulsoup4 tld h2 simplejson defusedxml cherrypy colorama pycurl
-
-# csprecon — pip install if it has a package, else fall back to a module shim.
-RUN --mount=type=cache,target=/root/.cache/pip \
-    git clone --depth 1 https://github.com/nikitastupin/csprecon /opt/csprecon && \
-    pip install --break-system-packages /opt/csprecon  || \
-    pip install --break-system-packages -r /opt/csprecon/requirements.txt  && \
-    which csprecon  || \
-    printf '#!/bin/sh\nexec /usr/bin/python3 -m csprecon "$@"\n' > /usr/local/bin/csprecon && chmod +x /usr/local/bin/csprecon && \
-    rm -rf /opt/csprecon/.git
 
 # cloudsploit — Node app; wrapper runs its entrypoint.
 RUN --mount=type=cache,target=/root/.npm \
@@ -310,7 +302,7 @@ RUN printf '#!/usr/bin/env python3\nimport sys, json, argparse\nimport cloudscra
     chmod +x /usr/local/bin/cloudscraper
 
 # ── Joern (JVM), PMD, SpotBugs, CodeQL — extracted under /opt, symlinked ───────
-RUN JOERN_VER=$(curl -s https://api.github.com/repos/joernio/joern/releases/latest \
+RUN JOERN_VER=$(curl -sL https://api.github.com/repos/joernio/joern/releases/latest \
     | grep '"tag_name"' | cut -d'"' -f4) && \
     [ -n "$JOERN_VER" ] && \
     curl -sL "https://github.com/joernio/joern/releases/download/${JOERN_VER}/joern-install.sh" \
@@ -320,7 +312,7 @@ RUN JOERN_VER=$(curl -s https://api.github.com/repos/joernio/joern/releases/late
     ln -sf /opt/joern/joern-cli/joern /usr/local/bin/joern && \
     rm -f /tmp/joern-install.sh
 
-RUN PMD_VER=$(curl -s https://api.github.com/repos/pmd/pmd/releases/latest \
+RUN PMD_VER=$(curl -sL https://api.github.com/repos/pmd/pmd/releases/latest \
     | grep '"tag_name"' | cut -d'"' -f4 | sed 's/pmd_releases\///') && \
     [ -n "$PMD_VER" ] && \
     curl -sL "https://github.com/pmd/pmd/releases/download/pmd_releases/${PMD_VER}/pmd-dist-${PMD_VER}-bin.zip" \
@@ -330,7 +322,7 @@ RUN PMD_VER=$(curl -s https://api.github.com/repos/pmd/pmd/releases/latest \
     ln -sf /opt/pmd/bin/pmd /usr/local/bin/pmd && \
     rm /tmp/pmd.zip
 
-RUN SB_VER=$(curl -s https://api.github.com/repos/spotbugs/spotbugs/releases/latest \
+RUN SB_VER=$(curl -sL https://api.github.com/repos/spotbugs/spotbugs/releases/latest \
     | grep '"tag_name"' | cut -d'"' -f4) && \
     [ -n "$SB_VER" ] && \
     curl -sL "https://github.com/spotbugs/spotbugs/releases/download/${SB_VER}/spotbugs-${SB_VER}.tgz" \
@@ -340,7 +332,7 @@ RUN SB_VER=$(curl -s https://api.github.com/repos/spotbugs/spotbugs/releases/lat
     ln -sf /opt/spotbugs/bin/spotbugs /usr/local/bin/spotbugs && \
     rm /tmp/spotbugs.tgz
 
-RUN CQL_VER=$(curl -s https://api.github.com/repos/github/codeql-action/releases/latest \
+RUN CQL_VER=$(curl -sL https://api.github.com/repos/github/codeql-action/releases/latest \
     | grep '"tag_name"' | cut -d'"' -f4) && \
     [ -n "$CQL_VER" ] && \
     curl -sL "https://github.com/github/codeql-action/releases/download/${CQL_VER}/codeql-bundle-linux64.tar.gz" \
@@ -394,7 +386,6 @@ RUN --mount=type=cache,target=/home/builder/.cache,uid=1000,gid=1000,sharing=loc
     arjun \
     assetfinder \
     bandit \
-    bbot \
     bettercap \
     binwalk \
     blackarch/androbugs \
@@ -605,6 +596,13 @@ RUN SF=$(find /usr/share /usr/lib -name "SecretFinder.py" 2>/dev/null | head -1)
 # ── uv ────────────────────────────────────────────────────────────────────────
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
     ln -sf /root/.local/bin/uv /usr/local/bin/uv
+
+# bbot via uv on Python 3.13: its yara-python dep has no 3.14 wheel and its
+# source no longer compiles against OpenSSL 4, which breaks the AUR package.
+RUN UV_TOOL_DIR=/opt/uv-tools UV_PYTHON_INSTALL_DIR=/opt/uv-python \
+    UV_TOOL_BIN_DIR=/usr/local/bin \
+    uv tool install --no-cache --python 3.13 bbot && \
+    bbot --version
 
 # ── Final image cleanup ───────────────────────────────────────────────────────
 RUN find /opt -maxdepth 2 -name ".git" -type d -exec rm -rf {} + 2>/dev/null ; \

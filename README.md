@@ -534,6 +534,7 @@ for a final summary — a report is **always** produced.
 enabled           = true    # master switch (also requires VS_IN_CONTAINER=1)
 scope_enforcement = true    # keep on; every host is scope-checked
 approval_mode     = "auto"  # "interactive" prompts before live tool/code/HTTP actions
+mcp_enabled       = false   # expose external MCP servers to agents
 
 # Resource limits applied to run_code
 [agents.sandbox]

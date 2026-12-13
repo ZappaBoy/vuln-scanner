@@ -335,6 +335,17 @@ class SubmissionConfig(BaseModel):
     )
 
 
+class MCPServerConfig(BaseModel):
+    """One external MCP server. Disabled globally by default."""
+
+    name: str
+    transport: str = Field("stdio", description="stdio or sse.")
+    command: list[str] = Field(default_factory=list, description="stdio server argv.")
+    url: str = Field("", description="SSE endpoint URL.")
+    allowed_tools: list[str] = Field(default_factory=list, description="Tool names the agent may call (empty = all).")
+    enabled: bool = True
+
+
 class OrchestrationConfig(BaseModel):
     """Multi-agent orchestration: a lead delegates to concurrent specialists.
 
@@ -345,6 +356,8 @@ class OrchestrationConfig(BaseModel):
     """
 
     enabled: bool = Field(False, description="Run the lead-plus-specialists team instead of the flat list.")
+    mode: str = Field("supervisor", description="supervisor|planner_worker when orchestration is enabled.")
+    max_intents_per_round: int = Field(20, description="Planner intent cap per assessment.")
     max_concurrent: int = Field(3, description="Max specialists running at once; never two on the same host.")
     max_rounds: int = Field(3, description="Plan→execute rounds; each round the lead may post follow-ups.")
     max_agent_runs: int = Field(20, description="Hard ceiling on total specialist runs across all rounds.")
@@ -380,6 +393,8 @@ class AgentsConfig(BaseModel):
     orchestration: OrchestrationConfig = Field(
         default_factory=OrchestrationConfig, description="Multi-agent orchestration config."
     )
+    mcp_enabled: bool = Field(False, description="Expose configured MCP servers as agent tools.")
+    mcp_servers: list[MCPServerConfig] = Field(default_factory=list, description="External MCP servers.")
 
     def active_agents(self) -> list[AgentConfig]:
         return [agent for agent in self.agents if agent.enabled]

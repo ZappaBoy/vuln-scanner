@@ -25,6 +25,7 @@ from vuln_scanner.agents.models import (
 )
 from vuln_scanner.agents.oob import OobSession
 from vuln_scanner.agents.tasks import Task, TaskQueue
+from vuln_scanner.egress import EgressPolicy
 from vuln_scanner.scope import ScopeValidator
 
 
@@ -76,6 +77,7 @@ class AgentDeps(BaseModel):
         default_factory=list,
         description="Working-memory scratchpad notes; never surfaced into the report by default.",
     )
+    egress_policy: EgressPolicy | None = Field(None, description="Optional agent-layer host egress policy.")
     approval_mode: str = Field("auto", description="auto or interactive; interactive requires a callback.")
     approval_callback: Callable[[ApprovalRequest], ApprovalDecision] | None = Field(
         None, description="Operator callback for interactive approval; None fails closed."
@@ -134,6 +136,9 @@ class AgentDeps(BaseModel):
 
         for host in extract_hosts(*values):
             self._reject_if_out_of_scope(host, values=list(values))
+            if self.egress_policy is not None and not self.egress_policy.allows(host):
+                self.audit.record("egress_check", refused=host)
+                raise ScopeViolation(f"Egress policy denied host '{host}'.")
 
     def assert_target_in_scope(self, target: str) -> None:
         """Fail-closed scope check for an *explicit* single target field.

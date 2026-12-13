@@ -536,6 +536,11 @@ scope_enforcement = true    # keep on; every host is scope-checked
 approval_mode     = "auto"  # "interactive" prompts before live tool/code/HTTP actions
 mcp_enabled       = false   # expose external MCP servers to agents
 
+[agents.egress]
+enabled = false             # agent-layer host allow/deny policy
+# allow_hosts = ["*.lab.test"]
+# deny_cidrs  = ["169.254.169.254/32"]
+
 # Resource limits applied to run_code
 [agents.sandbox]
 cpu_seconds   = 30

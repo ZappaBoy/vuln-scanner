@@ -20,6 +20,18 @@ class ReportFormat(str, Enum):
     PDF = "pdf"
 
 
+class ThrottleConfig(BaseModel):
+    """Global per-host pacing for tool launches (disabled by default)."""
+
+    enabled: bool = False
+    requests_per_second: float | None = None  # falls back to scan.rate_limit
+    burst: int = 1
+    max_in_flight_per_host: int = 0  # 0 = unlimited
+    jitter_ms: int = 0
+    backoff_seconds: float = 5.0
+    max_backoff_seconds: float = 60.0
+
+
 class ScanConfig(BaseModel):
     targets: list[str] = Field(default_factory=list)
     timeout: int = 300
@@ -27,6 +39,7 @@ class ScanConfig(BaseModel):
     mode: ScanMode = ScanMode.PASSIVE
     rate_limit: int | None = None
     proxy: str | None = None  # e.g. "http://127.0.0.1:8080"
+    throttle: ThrottleConfig = Field(default_factory=ThrottleConfig)
 
 
 class CategoriesConfig(BaseModel):
@@ -229,6 +242,9 @@ class AppLLMConfig(BaseModel):
     base_url: str = ""
     api_key: str = ""
     model: str = ""
+    profiles: list[dict[str, Any]] = Field(default_factory=list)
+    active_profile: str = ""
+    failover: bool = True
     organization: str = ""
     timeout: float = 60.0
     max_retries: int = 2
@@ -267,6 +283,7 @@ class AppAgentsConfig(BaseModel):
 
     enabled: bool = False
     scope_enforcement: bool = True
+    approval_mode: str = "auto"
     agents: list[dict[str, Any]] = Field(default_factory=list)
     sandbox: dict[str, Any] = Field(default_factory=dict)
     submission: dict[str, Any] = Field(default_factory=dict)
@@ -301,9 +318,13 @@ class AppConfig(BaseModel):
         category_features_data = raw.pop("category_features", {})
         prompts_data = raw.pop("prompts", {})
         poc_data = raw.pop("poc", {})
+        profiles_data = raw.pop("profiles", [])
+
+        from vuln_scanner.llm.models import LLMProfile
 
         return LLMConfig(
             **raw,
+            profiles=[LLMProfile(**profile) for profile in profiles_data],
             features=LLMFeatures(**features_data) if features_data else LLMFeatures(),
             tool_features={k: LLMFeatures(**v) for k, v in tool_features_data.items()},
             category_features={k: LLMFeatures(**v) for k, v in category_features_data.items()},

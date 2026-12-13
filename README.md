@@ -531,8 +531,9 @@ for a final summary — a report is **always** produced.
 
 ```toml
 [agents]
-enabled           = true   # master switch (also requires VS_IN_CONTAINER=1)
+enabled           = true    # master switch (also requires VS_IN_CONTAINER=1)
 scope_enforcement = true    # keep on; every host is scope-checked
+approval_mode     = "auto"  # "interactive" prompts before live tool/code/HTTP actions
 
 # Resource limits applied to run_code
 [agents.sandbox]
@@ -578,7 +579,8 @@ Agent tools available to the model: `list_tools`, `run_tool`, `run_code`,
 Results appear in an **Agent Operations** report section and, for bug-bounty
 findings, as ready-to-submit files under `run_dir/agent_submissions/`.
 
-Env toggles: `VS_AGENTS_ENABLED`, `VS_AGENTS_SCOPE_ENFORCEMENT`.
+Env toggles: `VS_AGENTS_ENABLED`, `VS_AGENTS_SCOPE_ENFORCEMENT`,
+`VS_AGENTS_APPROVAL_MODE`; `--interactive` is the CLI shorthand.
 
 ---
 
@@ -597,6 +599,7 @@ from vuln_scanner.tools.abstract import AbstractTool
 from vuln_scanner.tools.enums import Severity, ScanStatus, TargetType
 from vuln_scanner.tools.models import Finding, ScanInput, ScanResult
 
+
 class MyScannerTool(AbstractTool):
     name: str = "my-scanner"
     category: str = "web"
@@ -606,8 +609,7 @@ class MyScannerTool(AbstractTool):
     def build_command(self, target: str, scan_input: ScanInput) -> list[str]:
         return ["my-scanner", "--target", target, "--json"]
 
-    def parse_output(self, raw: str, target: str) -> list[Finding]:
-        ...
+    def parse_output(self, raw: str, target: str) -> list[Finding]: ...
 ```
 
 **Config:**
@@ -872,6 +874,10 @@ enabled = true
 formats    = ["markdown", "html", "json"]
 output_dir = "./reports"
 
+[scan.throttle]
+enabled = false           # global per-host pacing; see --throttle-* flags
+burst   = 1
+
 [store]
 enabled        = true     # persist runs/findings/execution evidence to SQLite
 path           = "./reports/vuln-scanner.db"
@@ -890,6 +896,9 @@ enabled     = "auto"     # "auto" | true | false
 api_key     = ""         # or OPENAI_API_KEY env var
 base_url    = ""         # leave empty for OpenAI
 model       = ""         # required when active, e.g. "gpt-4o" or "llama3.2"
+# profiles  = [{ name = "primary", provider = "openai", model = "gpt-4o" }]
+# active_profile = "primary"
+# failover = true
 temperature = 0.2
 top_p       = 0.95
 max_tokens  = 4096
@@ -942,6 +951,11 @@ allow_git_clone = false
 | `VS_INCLUDE_CATEGORIES` | `--include-categories` | Whitelist categories |
 | `VS_EXCLUDE_CATEGORIES` | `--exclude-categories` | Blacklist categories |
 | `VS_OUTPUT_DIR` | `--output-dir` | Report output directory |
+| `VS_THROTTLE_ENABLED` | `--throttle` / `--no-throttle` | Global per-host pacing |
+| `VS_THROTTLE_RATE` | `--throttle-rate` | Per-host requests per second |
+| `VS_THROTTLE_BURST` | `--throttle-burst` | Per-host burst |
+| `VS_THROTTLE_IN_FLIGHT` | `--throttle-in-flight` | Max concurrent tool launches per host |
+| `VS_THROTTLE_JITTER` | `--throttle-jitter` | Jitter in milliseconds |
 | `VS_STORE_ENABLED` | `--no-store` | Disable the SQLite run/evidence store |
 | `VS_STORE_PATH` | `--db PATH` | Store database path |
 | `VS_STORE_KEEP_ARTIFACTS` | — | Keep redacted stdout/stderr artifacts |
@@ -972,6 +986,7 @@ allow_git_clone = false
 |----------|----------|-------------|
 | `VS_AGENTS_ENABLED` | — | Enable the agentic layer (also requires `VS_IN_CONTAINER=1`) |
 | `VS_AGENTS_SCOPE_ENFORCEMENT` | — | Toggle per-host scope validation (default on) |
+| `VS_AGENTS_APPROVAL_MODE` | `--interactive` | `auto` or `interactive` approval for live agent actions |
 
 Per-agent settings (profiles, prompts, timeouts, sandbox, submissions) are set
 under `[agents]` in the config file — see [Agentic Testing](#agentic-testing-bug-bounty--pentester).
@@ -1088,6 +1103,7 @@ from vuln_scanner.tools.abstract import AbstractTool
 from vuln_scanner.tools.enums import Severity, TargetType
 from vuln_scanner.tools.models import Finding, ScanInput
 
+
 class MyTool(AbstractTool):
     name: str = "mytool"
     category: str = "web"
@@ -1102,13 +1118,15 @@ class MyTool(AbstractTool):
         findings = []
         for line in raw.splitlines():
             if "VULN" in line:
-                findings.append(Finding(
-                    title="Example finding",
-                    severity=Severity.HIGH,
-                    description=line,
-                    tool=self.name,
-                    target=target,
-                ))
+                findings.append(
+                    Finding(
+                        title="Example finding",
+                        severity=Severity.HIGH,
+                        description=line,
+                        tool=self.name,
+                        target=target,
+                    )
+                )
         return findings
 ```
 

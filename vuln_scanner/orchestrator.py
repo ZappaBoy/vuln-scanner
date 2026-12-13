@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from vuln_scanner.assets import Asset, AssetStore, AssetType
 from vuln_scanner.config.models import AppConfig
 from vuln_scanner.model import ChainEdge, CoverageGap
+from vuln_scanner.ratelimit import HostRateLimiter, host_key
 from vuln_scanner.scope import ScopeValidator
 from vuln_scanner.tools.abstract import AbstractTool
 from vuln_scanner.tools.enums import CoverageReason, ScanMode, ScanStatus
@@ -48,11 +49,13 @@ class ScanOrchestrator:
         tools: list[AbstractTool],
         log_dir: Path | None = None,
         recorder: "RunRecorder | None" = None,
+        skip_pairs: set[tuple[str, str]] | None = None,
     ) -> None:
         self._config = config
         self._tools = tools
         self._log_dir = log_dir
         self._recorder = recorder
+        self._skip_pairs = set(skip_pairs or ())
         if log_dir is not None:
             log_dir.mkdir(parents=True, exist_ok=True)
         # Populated after run() when chaining is enabled
@@ -60,6 +63,10 @@ class ScanOrchestrator:
         self.assets_by_type: dict[str, int] = {}
         self.waves_run: int = 0
         self.coverage_gaps: list[CoverageGap] = []
+        self._limiter = HostRateLimiter(
+            config.scan.throttle,
+            default_rate=config.scan.rate_limit,
+        )
 
     def _record_gap(self, tool: str, target: str, reason: CoverageReason, detail: str = "") -> None:
         gap = CoverageGap(tool=tool, target=target, reason=reason, detail=detail)
@@ -113,7 +120,7 @@ class ScanOrchestrator:
             scan_input = scan_input.model_copy(update={"timeout": timeout_override})
         tracker.start(label)
         try:
-            result = await loop.run_in_executor(executor, tool.run, target, scan_input)
+            result = await loop.run_in_executor(executor, self._throttled_run, tool, target, scan_input)
         except Exception as exc:
             log.exception("Unexpected error from tool '%s' on target '%s'.", tool.name, target)
             result = ScanResult(
@@ -123,6 +130,7 @@ class ScanOrchestrator:
                 error=str(exc),
             )
         tracker.finish(label, result.status)
+        self._limiter.observe_result(host_key(target), result.stdout + result.stderr)
 
         if self._log_dir is not None and result.raw_output:
             safe = result.target.replace("://", "_").replace("/", "_").replace(":", "_").replace("?", "_")
@@ -141,6 +149,14 @@ class ScanOrchestrator:
         log.info("%s %-22s  %s  (%.1fs%s)", icon, tool.name, target, result.duration, findings_note)
         return result
 
+    def _throttled_run(self, tool: AbstractTool, target: str, scan_input: ScanInput) -> ScanResult:
+        host = host_key(target)
+        self._limiter.acquire(host)
+        try:
+            return tool.run(target, scan_input)
+        finally:
+            self._limiter.release(host)
+
     # ── Flat matrix (default, chaining disabled) ─────────────────────────────
 
     async def _run_flat(
@@ -155,6 +171,8 @@ class ScanOrchestrator:
         skipped_count = 0
         for tool in active_tools:
             for target in targets:
+                if (tool.name, target) in self._skip_pairs:
+                    continue
                 if tool.applies_to(target):
                     tasks.append((tool, target))
                 else:
@@ -215,7 +233,7 @@ class ScanOrchestrator:
         all_results: list[ScanResult] = []
         chain_edges: list[ChainEdge] = []
         # (tool.name, target) pairs already executed — prevents re-running
-        done_set: set[tuple[str, str]] = set()
+        done_set: set[tuple[str, str]] = set(self._skip_pairs)
         new_targets_added = 0
         waves_completed = 0
 
@@ -347,7 +365,9 @@ class ScanOrchestrator:
             )
             if gaps is not None:
                 gaps.append(
-                    CoverageGap(tool="", target=asset.value, reason=CoverageReason.BUDGET_EXHAUSTED, detail=asset.type.value)
+                    CoverageGap(
+                        tool="", target=asset.value, reason=CoverageReason.BUDGET_EXHAUSTED, detail=asset.type.value
+                    )
                 )
             return
 

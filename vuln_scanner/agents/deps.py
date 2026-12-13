@@ -6,6 +6,7 @@ agent tool must call :meth:`AgentDeps.assert_in_scope` before acting.
 """
 
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from vuln_scanner.agents.audit import ActionLog
 from vuln_scanner.agents.blackboard import EngagementState
 from vuln_scanner.agents.guards import canonical_host, extract_hosts, is_in_container
-from vuln_scanner.agents.models import AgentConfig, AgentFinding, AgentNote, AgentPoc, AgentsConfig
+from vuln_scanner.agents.models import (
+    AgentConfig,
+    AgentFinding,
+    AgentNote,
+    AgentPoc,
+    AgentsConfig,
+    ApprovalDecision,
+    ApprovalRequest,
+)
 from vuln_scanner.agents.oob import OobSession
 from vuln_scanner.agents.tasks import Task, TaskQueue
 from vuln_scanner.scope import ScopeValidator
@@ -67,6 +76,10 @@ class AgentDeps(BaseModel):
         default_factory=list,
         description="Working-memory scratchpad notes; never surfaced into the report by default.",
     )
+    approval_mode: str = Field("auto", description="auto or interactive; interactive requires a callback.")
+    approval_callback: Callable[[ApprovalRequest], ApprovalDecision] | None = Field(
+        None, description="Operator callback for interactive approval; None fails closed."
+    )
 
     # Multi-agent collaboration — all default to the safe, non-collaborative
     # value so a solo agent behaves exactly as before.
@@ -78,9 +91,7 @@ class AgentDeps(BaseModel):
     )
     role: str = Field("", description="This agent's specialist role name.")
     current_task: Task | None = Field(None, description="The task this agent is currently handling.")
-    can_delegate: bool = Field(
-        False, description="Enforced privilege boundary: only a delegating role may post tasks."
-    )
+    can_delegate: bool = Field(False, description="Enforced privilege boundary: only a delegating role may post tasks.")
 
     # ── Gates ────────────────────────────────────────────────────────────────
 
@@ -89,6 +100,23 @@ class AgentDeps(BaseModel):
         if not is_in_container():
             self.audit.record(action, refused="not_in_container")
             raise ContainerGateError(f"{action} is only allowed inside the container (VS_IN_CONTAINER=1).")
+
+    def request_approval(self, action: str, detail: str, target: str = "") -> bool:
+        """Ask the operator before a live action; fail closed when interactive."""
+        if self.approval_mode != "interactive":
+            return True
+        request = ApprovalRequest(action=action, detail=detail, target=target)
+        if self.approval_callback is None:
+            self.audit.record(action, approval=ApprovalDecision.DENY.value, reason="no approval callback")
+            return False
+        decision = self.approval_callback(request)
+        self.audit.record(
+            action,
+            approval=decision.value,
+            detail=detail,
+            target=target,
+        )
+        return decision == ApprovalDecision.ALLOW
 
     def past_deadline(self) -> bool:
         return self.deadline is not None and time.monotonic() >= self.deadline

@@ -177,6 +177,20 @@ class HTMLReporter(AbstractReporter):
                 parts.append("</tbody></table>")
             parts.append("</div>")
 
+        if assessment.waivers:
+            parts.append('<div class="section"><h2>Waivers</h2>')
+            parts.append(
+                "<table><thead><tr><th>Status</th><th>Fingerprint</th><th>Owner</th>"
+                "<th>Expires</th><th>Note</th></tr></thead><tbody>"
+            )
+            for waiver in assessment.waivers:
+                parts.append(
+                    f"<tr><td>{_e(waiver.status)}</td><td>{_e(waiver.fingerprint[:12])}</td>"
+                    f"<td>{_e(waiver.owner or '—')}</td><td>{_e(waiver.expires_at or '—')}</td>"
+                    f"<td>{_e(waiver.note or '—')}</td></tr>"
+                )
+            parts.append("</tbody></table></div>")
+
         # Clusters
         if assessment.clusters:
             parts.append('<div class="section"><h2>Vulnerability Clusters</h2>')

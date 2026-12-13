@@ -51,7 +51,9 @@ class _NoopDefectDojo:
 def _run_main(monkeypatch, tmp_path, extra_args=None):
     monkeypatch.setattr(cli, "TOOL_REGISTRY", {"fake_tool": _FakeTool})
     monkeypatch.setattr(cli, "DefectDojoClient", _NoopDefectDojo)
-    monkeypatch.setattr(ScanOrchestrator, "_filter_tools", lambda self: [t for t in self._tools if t.name == "fake_tool"])
+    monkeypatch.setattr(
+        ScanOrchestrator, "_filter_tools", lambda self: [t for t in self._tools if t.name == "fake_tool"]
+    )
     argv = [
         "vuln-scanner",
         "--targets",
@@ -94,6 +96,15 @@ def test_main_persists_run_evidence_findings_and_coverage(monkeypatch, tmp_path)
     assert "Fake finding" in payload
     assert '"coverage"' in payload
     assert '"tested_targets": 1' in payload
+
+    import json
+
+    manifest_path = next((tmp_path / "reports").glob("run_*/manifest.json"))
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["run_id"] == run_id
+    assert manifest["reports"]
+    assert manifest["config_hash"]
+    assert "fake output" not in manifest_path.read_text()
 
 
 def test_main_no_store_creates_no_database(monkeypatch, tmp_path):

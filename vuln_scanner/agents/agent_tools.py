@@ -122,6 +122,9 @@ def run_tool(deps: AgentDeps, tool_name: str, args: list[str], target: str = "")
     except ScopeViolation as exc:
         return {"error": str(exc)}
 
+    if not deps.request_approval("run_tool", f"{tool_name} {' '.join(args)}".strip(), target):
+        return {"error": "Denied by approval gate."}
+
     tool = cls()
     timeout = _remaining_timeout(deps, _DEFAULT_EXEC_TIMEOUT)
     result = tool.exec(args, timeout=timeout, target=target or None)
@@ -173,6 +176,9 @@ def run_code(deps: AgentDeps, language: str, code: str) -> dict:
             "executed": False,
             "note": "Recorded as dry-run exploit-plan step (live exploitation not authorized).",
         }
+
+    if not deps.request_approval("run_code", f"{language}: {code[:500]}"):
+        return {"executed": False, "error": "Denied by approval gate."}
 
     result = run_code_sandboxed(
         language,
@@ -285,6 +291,9 @@ def http_request(
             "note": "Recorded as dry-run exploit-plan step (mutating request; live exploitation not authorized).",
             "request": step,
         }
+
+    if not deps.request_approval("http_request", f"{method} {url}", url):
+        return {"error": "Denied by approval gate."}
 
     import requests
     from urllib3.exceptions import InsecureRequestWarning

@@ -83,6 +83,10 @@ class Finding(BaseModel):
     cvss_vector: str = ""  # e.g. "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
     cvss_score: float | None = None
 
+    # Deduplication identity (v2).  Computed lazily when findings are grouped.
+    fingerprint: str = ""
+    verified: bool = False
+
 
 class ScanInput(BaseModel):
     targets: list[str]

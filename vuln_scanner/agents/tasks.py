@@ -150,6 +150,4 @@ class TaskQueue:
     def has_open_work(self) -> bool:
         """True while any task is still pending or claimed (drives the scheduler)."""
         with self._lock:
-            return any(
-                task.status in (TaskStatus.PENDING, TaskStatus.CLAIMED) for task in self._tasks.values()
-            )
+            return any(task.status in (TaskStatus.PENDING, TaskStatus.CLAIMED) for task in self._tasks.values())

@@ -323,6 +323,20 @@ class MarkdownReporter(AbstractReporter):
                 for gap in coverage.gaps:
                     lines.append(f"| {gap.reason.value} | `{gap.tool or '—'}` | `{gap.target}` | {gap.detail or '—'} |")
 
+        if assessment.waivers:
+            lines += [
+                "",
+                "### 2.5 Waivers",
+                "",
+                "| Status | Fingerprint | Owner | Expires | Note |",
+                "|--------|-------------|-------|---------|------|",
+            ]
+            for waiver in assessment.waivers:
+                lines.append(
+                    f"| {waiver.status} | `{waiver.fingerprint[:12]}` | {waiver.owner or '—'} | "
+                    f"{waiver.expires_at or '—'} | {waiver.note or '—'} |"
+                )
+
         lines += ["", "---", "", ""]
         return lines
 

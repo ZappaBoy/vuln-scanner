@@ -36,6 +36,7 @@ class _EnvSettings(BaseSettings):
     llm_base_url: str | None = None
     llm_api_key: str | None = None
     llm_model: str | None = None
+    llm_profile: str | None = None
     llm_organization: str | None = None
     llm_timeout: float | None = None
     llm_max_retries: int | None = None
@@ -72,6 +73,13 @@ class _EnvSettings(BaseSettings):
     plugins_dirs: list[str] | None = None
     # Proxy (VS_PROXY)
     proxy: str | None = None
+    # Noise governor (VS_THROTTLE_*)
+    throttle_enabled: str | None = None
+    throttle_rate: float | None = None
+    throttle_burst: int | None = None
+    throttle_in_flight: int | None = None
+    throttle_jitter: int | None = None
+    throttle_backoff: float | None = None
     # Scope (VS_SCOPE_INCLUDE / VS_SCOPE_EXCLUDE — space-separated patterns)
     scope_include: str | None = None
     scope_exclude: str | None = None
@@ -84,6 +92,7 @@ class _EnvSettings(BaseSettings):
     # Agents (VS_AGENTS_*)
     agents_enabled: str | None = None
     agents_scope_enforcement: str | None = None
+    agents_approval_mode: str | None = None
     # Store (VS_STORE_*)
     store_enabled: str | None = None
     store_path: str | None = None
@@ -125,6 +134,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Scan aggressiveness mode. (env: VS_MODE)",
     )
     parser.add_argument("--rate-limit", type=int, metavar="RPS", help="Max requests per second. (env: VS_RATE_LIMIT)")
+    parser.add_argument("--throttle", action="store_true", help="Enable global per-host pacing.")
+    parser.add_argument("--no-throttle", action="store_true", help="Disable global per-host pacing.")
+    parser.add_argument("--throttle-rate", type=float, metavar="RPS", help="Per-host requests per second.")
+    parser.add_argument("--throttle-burst", type=int, metavar="N", help="Per-host burst size.")
+    parser.add_argument("--throttle-in-flight", type=int, metavar="N", help="Max concurrent tool launches per host.")
+    parser.add_argument("--throttle-jitter", type=int, metavar="MS", help="Random delay added per tool launch.")
+    parser.add_argument("--throttle-backoff", type=float, metavar="SECONDS", help="Base backoff after 429/503.")
     parser.add_argument("--include-categories", nargs="+", metavar="CATEGORY")
     parser.add_argument("--exclude-categories", nargs="+", metavar="CATEGORY")
     parser.add_argument("--include-tools", nargs="+", metavar="TOOL")
@@ -170,6 +186,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--llm-model", metavar="MODEL", help="LLM model name (required when LLM active). (env: VS_LLM_MODEL)"
     )
+    parser.add_argument("--llm-profile", metavar="NAME", help="Active LLM provider profile. (env: VS_LLM_PROFILE)")
     parser.add_argument("--no-llm", action="store_true", help="Disable LLM analysis entirely.")
     parser.add_argument(
         "--agents",
@@ -177,6 +194,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Enable the agentic layer (bug-bounty/pentester). Container-only. (env: VS_AGENTS_ENABLED)",
     )
     parser.add_argument("--no-agents", action="store_true", help="Disable the agentic layer.")
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Require operator approval before each live agent tool/code/HTTP action.",
+    )
     parser.add_argument(
         "--llm-min-severity",
         choices=["info", "low", "medium", "high", "critical"],
@@ -285,6 +307,43 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
 
     parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="__latest__",
+        metavar="RUN_ID",
+        help="Resume an incomplete stored run (default: latest incomplete).",
+    )
+    parser.add_argument("--list-runs", action="store_true", help="List stored runs and exit.")
+    parser.add_argument(
+        "--waive",
+        type=int,
+        metavar="FINDING_ID",
+        help="Accept the risk for a stored finding (requires --reason).",
+    )
+    parser.add_argument(
+        "--suppress",
+        type=int,
+        metavar="FINDING_ID",
+        help="Mark a stored finding as a false positive (requires --reason).",
+    )
+    parser.add_argument("--reason", metavar="TEXT", help="Reason recorded with --waive/--suppress.")
+    parser.add_argument("--owner", metavar="NAME", default="", help="Owner recorded with a waiver.")
+    parser.add_argument("--until", metavar="YYYY-MM-DD", help="Waiver expiry date.")
+    parser.add_argument("--waivers", action="store_true", help="List active waivers and exit.")
+    parser.add_argument(
+        "--retest",
+        type=int,
+        metavar="FINDING_ID",
+        help="Re-run the tool that produced a stored finding (container-only).",
+    )
+    parser.add_argument(
+        "--diff",
+        nargs=2,
+        metavar=("OLD_RUN", "NEW_RUN"),
+        dest="diff",
+        help="Compare two stored runs by finding fingerprint and exit.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         dest="dry_run",
@@ -349,6 +408,7 @@ def load_config(args: Namespace) -> AppConfig:
     data.setdefault("recon", {})
     data.setdefault("agents", {})
     data.setdefault("store", {})
+    data.setdefault("scan", {}).setdefault("throttle", {})
 
     # [scan.auth] in TOML nests under scan for readability, but AppConfig.auth
     # is a top-level field.  Hoist it out before the env/CLI layers write to it.
@@ -414,6 +474,8 @@ def load_config(args: Namespace) -> AppConfig:
         llm["base_url"] = env.llm_base_url
     if env.llm_model is not None:
         llm["model"] = env.llm_model
+    if env.llm_profile is not None:
+        llm["active_profile"] = env.llm_profile
     if env.llm_organization is not None:
         llm["organization"] = env.llm_organization
     if env.llm_timeout is not None:
@@ -515,6 +577,26 @@ def load_config(args: Namespace) -> AppConfig:
     _agents_scope = _parse_bool_env(env.agents_scope_enforcement)
     if _agents_scope is not None:
         data["agents"]["scope_enforcement"] = _agents_scope
+    if env.agents_approval_mode is not None:
+        data["agents"]["approval_mode"] = env.agents_approval_mode
+    if getattr(args, "interactive", False):
+        data["agents"]["approval_mode"] = "interactive"
+
+    # Noise governor env layer
+    throttle = data["scan"]["throttle"]
+    _throttle_enabled = _parse_bool_env(env.throttle_enabled)
+    if _throttle_enabled is not None:
+        throttle["enabled"] = _throttle_enabled
+    if env.throttle_rate is not None:
+        throttle["requests_per_second"] = env.throttle_rate
+    if env.throttle_burst is not None:
+        throttle["burst"] = env.throttle_burst
+    if env.throttle_in_flight is not None:
+        throttle["max_in_flight_per_host"] = env.throttle_in_flight
+    if env.throttle_jitter is not None:
+        throttle["jitter_ms"] = env.throttle_jitter
+    if env.throttle_backoff is not None:
+        throttle["backoff_seconds"] = env.throttle_backoff
 
     # Store env layer
     _store_enabled = _parse_bool_env(env.store_enabled)
@@ -537,6 +619,20 @@ def load_config(args: Namespace) -> AppConfig:
         data["scan"]["mode"] = args.mode
     if args.rate_limit is not None:
         data["scan"]["rate_limit"] = args.rate_limit
+    if getattr(args, "throttle", False):
+        data["scan"]["throttle"]["enabled"] = True
+    if getattr(args, "no_throttle", False):
+        data["scan"]["throttle"]["enabled"] = False
+    for cli_name, key in (
+        ("throttle_rate", "requests_per_second"),
+        ("throttle_burst", "burst"),
+        ("throttle_in_flight", "max_in_flight_per_host"),
+        ("throttle_jitter", "jitter_ms"),
+        ("throttle_backoff", "backoff_seconds"),
+    ):
+        value = getattr(args, cli_name, None)
+        if value is not None:
+            data["scan"]["throttle"][key] = value
     if args.include_categories:
         data["categories"]["include"] = args.include_categories
     if args.exclude_categories:
@@ -565,6 +661,8 @@ def load_config(args: Namespace) -> AppConfig:
         data["llm"]["enabled"] = False
     if getattr(args, "llm_model", None):
         data["llm"]["model"] = args.llm_model
+    if getattr(args, "llm_profile", None):
+        data["llm"]["active_profile"] = args.llm_profile
     if getattr(args, "llm_min_severity", None):
         data["llm"]["min_severity"] = args.llm_min_severity
     if getattr(args, "llm_poc_execute", False):

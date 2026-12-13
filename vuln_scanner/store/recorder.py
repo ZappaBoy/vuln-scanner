@@ -76,10 +76,12 @@ class RunRecorder:
 
     # ── lifecycle ─────────────────────────────────────────────────────────
 
-    def start(self) -> None:
+    def start(self, *, existing: bool = False) -> None:
         if self.store is None:
             return
         atexit.register(self._finish_if_running)
+        if existing:
+            return
         config_json = self.redactor.redact_obj(self.config.model_dump(mode="json"))
         self._guard(
             "start run",

@@ -29,6 +29,15 @@ class ScanStatus(str, Enum):
     TIMEOUT = "timeout"
 
 
+class FindingStatus(str, Enum):
+    OPEN = "open"
+    CONFIRMED = "confirmed"
+    FIXED = "fixed"
+    FALSE_POSITIVE = "false_positive"
+    RISK_ACCEPTED = "risk_accepted"
+    DUPLICATE = "duplicate"
+
+
 class CoverageReason(str, Enum):
     OUT_OF_SCOPE = "out_of_scope"
     TYPE_GATED = "type_gated"

@@ -31,7 +31,7 @@ def _finding(title="SQL injection", target="https://lab.test/item?id=1", tool="s
 
 def test_open_store_creates_schema(tmp_path):
     store = _store(tmp_path)
-    assert store.schema_version() == 1
+    assert store.schema_version() == 4
     store.close()
 
 

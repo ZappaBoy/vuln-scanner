@@ -879,6 +879,12 @@ manifest_required = false   # require <plugin>.manifest.json (API version + SHA-
 formats    = ["markdown", "html", "json"]
 output_dir = "./reports"
 
+[notifications]
+enabled = false
+# webhook_url = "https://hooks.example.com/vuln-scanner"
+# slack_webhook_url = "https://hooks.slack.com/services/..."
+min_severity = "high"
+
 [scan.throttle]
 enabled = false           # global per-host pacing; see --throttle-* flags
 burst   = 1
@@ -972,6 +978,9 @@ exposing it.
 | `VS_AUTH_PASSWORD_REF` | `--auth-pass-ref` | env:/file: reference for the password |
 | `VS_PLUGINS_MANIFEST_REQUIRED` | `--require-plugin-manifest` | Require signed plugin manifests |
 | `VS_PLUGINS_ALLOW` | `--plugin-allow` | Plugin file-stem allowlist |
+| `VS_NOTIFY_ENABLED` | `--notify-webhook` / `--notify-slack` | Enable run notifications |
+| `VS_NOTIFY_WEBHOOK_URL` | `--notify-webhook` | Webhook URL |
+| `VS_NOTIFY_SLACK_WEBHOOK_URL` | `--notify-slack` | Slack webhook URL |
 | `VS_THROTTLE_ENABLED` | `--throttle` / `--no-throttle` | Global per-host pacing |
 | `VS_THROTTLE_RATE` | `--throttle-rate` | Per-host requests per second |
 | `VS_THROTTLE_BURST` | `--throttle-burst` | Per-host burst |

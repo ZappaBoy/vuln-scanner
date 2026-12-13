@@ -359,6 +359,14 @@ jitter_ms           = 0
 backoff_seconds     = 5.0
 max_backoff_seconds = 60.0
 
+# ── Notifications (optional) ─────────────────────────────────────────────────
+[notifications]
+enabled = false
+# webhook_url = "https://hooks.example.com/vuln-scanner"
+# slack_webhook_url = "https://hooks.slack.com/services/..."
+min_severity = "high"
+timeout = 10.0
+
 # ── Run store / execution evidence ───────────────────────────────────────────
 # Every scan persists runs, tool executions (redacted argv, stdout/stderr paths,
 # exit code, SHA-256) and deduplicated findings to SQLite.  Artifacts stay under

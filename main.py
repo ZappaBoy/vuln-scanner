@@ -548,6 +548,12 @@ def main() -> None:
         )
         log.info("Run manifest written: %s", manifest)
 
+        from vuln_scanner.notify import send_notifications
+
+        delivered = send_notifications(config.notifications, assessment, run_id)
+        if delivered:
+            log.info("Notifications delivered: %s", ", ".join(delivered))
+
     # ── DefectDojo push ───────────────────────────────────────────────────────
     try:
         DefectDojoClient(config.defectdojo).push(results)

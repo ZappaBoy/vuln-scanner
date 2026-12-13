@@ -105,6 +105,13 @@ class ScanResult(BaseModel):
     # Absolute path to the full tool log written by the orchestrator (empty if not written yet).
     log_path: str = ""
 
+    # Execution evidence for the run store.  Excluded from model_dump so JSON
+    # reports stay byte-compatible when the store is disabled.
+    command: list[str] = Field(default_factory=list, exclude=True)
+    stdout: str = Field("", exclude=True)
+    stderr: str = Field("", exclude=True)
+    exit_code: int | None = Field(None, exclude=True)
+
 
 class ExecResult(BaseModel):
     """Raw result of a custom-argv tool invocation (agent-driven `exec`).

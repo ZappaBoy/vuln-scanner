@@ -146,6 +146,18 @@ class ReconConfig(BaseModel):
     scope_validate: bool = True
 
 
+class StoreConfig(BaseModel):
+    """Local run/evidence store.
+
+    ``enabled=False`` makes the recorder a no-op and creates no database.
+    Artifacts live under each run directory, never in the database file.
+    """
+
+    enabled: bool = True
+    path: Path = Path("./reports/vuln-scanner.db")
+    keep_artifacts: bool = True
+
+
 class DefectDojoConfig(BaseModel):
     url: str = "http://localhost:8080"
     api_key: str = ""
@@ -275,6 +287,7 @@ class AppConfig(BaseModel):
     recon: ReconConfig = Field(default_factory=ReconConfig)
     chaining: ChainingConfig = Field(default_factory=ChainingConfig)
     agents: AppAgentsConfig = Field(default_factory=AppAgentsConfig)
+    store: StoreConfig = Field(default_factory=StoreConfig)
 
     def build_llm_config(self) -> "LLMConfig":
         """Convert AppLLMConfig → typed LLMConfig (lazy, avoids circular imports)."""

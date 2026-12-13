@@ -84,6 +84,10 @@ class _EnvSettings(BaseSettings):
     # Agents (VS_AGENTS_*)
     agents_enabled: str | None = None
     agents_scope_enforcement: str | None = None
+    # Store (VS_STORE_*)
+    store_enabled: str | None = None
+    store_path: str | None = None
+    store_keep_artifacts: str | None = None
 
 
 def _parse_bool_env(v: str | None) -> bool | None:
@@ -152,6 +156,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--defectdojo-url", metavar="URL")
     parser.add_argument("--defectdojo-api-key", metavar="KEY")
+    parser.add_argument(
+        "--db",
+        metavar="PATH",
+        help="SQLite run/evidence store path (default: ./reports/vuln-scanner.db). (env: VS_STORE_PATH)",
+    )
+    parser.add_argument(
+        "--no-store",
+        action="store_true",
+        help="Disable the run store and evidence artifacts. Wins over --db. (env: VS_STORE_ENABLED=false)",
+    )
     # LLM flags
     parser.add_argument(
         "--llm-model", metavar="MODEL", help="LLM model name (required when LLM active). (env: VS_LLM_MODEL)"
@@ -334,6 +348,7 @@ def load_config(args: Namespace) -> AppConfig:
     data.setdefault("nuclei", {})
     data.setdefault("recon", {})
     data.setdefault("agents", {})
+    data.setdefault("store", {})
 
     # [scan.auth] in TOML nests under scan for readability, but AppConfig.auth
     # is a top-level field.  Hoist it out before the env/CLI layers write to it.
@@ -501,6 +516,16 @@ def load_config(args: Namespace) -> AppConfig:
     if _agents_scope is not None:
         data["agents"]["scope_enforcement"] = _agents_scope
 
+    # Store env layer
+    _store_enabled = _parse_bool_env(env.store_enabled)
+    if _store_enabled is not None:
+        data["store"]["enabled"] = _store_enabled
+    if env.store_path is not None:
+        data["store"]["path"] = env.store_path
+    _store_artifacts = _parse_bool_env(env.store_keep_artifacts)
+    if _store_artifacts is not None:
+        data["store"]["keep_artifacts"] = _store_artifacts
+
     # --- layer 3: CLI args ---
     if args.targets:
         data["scan"]["targets"] = args.targets
@@ -532,6 +557,10 @@ def load_config(args: Namespace) -> AppConfig:
         data["defectdojo"]["url"] = args.defectdojo_url
     if args.defectdojo_api_key:
         data["defectdojo"]["api_key"] = args.defectdojo_api_key
+    if getattr(args, "db", None):
+        data["store"]["path"] = args.db
+    if getattr(args, "no_store", False):
+        data["store"]["enabled"] = False
     if getattr(args, "no_llm", False):
         data["llm"]["enabled"] = False
     if getattr(args, "llm_model", None):

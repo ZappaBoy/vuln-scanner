@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from vuln_scanner.agents.models import AgentReport
-from vuln_scanner.tools.enums import ScanStatus, Severity
+from vuln_scanner.tools.enums import CoverageReason, ScanStatus, Severity
 from vuln_scanner.tools.models import Finding, ScanResult
 
 
@@ -123,6 +123,71 @@ def _compute_stats(results: list[ScanResult]) -> AssessmentStats:
     return stats
 
 
+class CoverageGap(BaseModel):
+    """One target/tool that was not covered, with the reason why."""
+
+    tool: str = ""
+    target: str
+    reason: CoverageReason
+    detail: str = ""
+
+
+class CoverageSummary(BaseModel):
+    """Answers "what did we test, and what did we miss?"."""
+
+    in_scope_targets: int = 0
+    tested_targets: int = 0
+    assets_by_type: dict[str, int] = Field(default_factory=dict)
+    tested_assets: int = 0
+    untested_assets: int = 0
+    gaps: list[CoverageGap] = Field(default_factory=list)
+    tools_run: int = 0
+    tools_failed: int = 0
+    tools_skipped: int = 0
+
+
+def build_coverage_summary(
+    results: list[ScanResult],
+    targets: list[str],
+    gaps: list[CoverageGap] | None = None,
+    assets_by_type: dict[str, int] | None = None,
+) -> CoverageSummary:
+    """Derive a coverage summary from results and explicit gap records."""
+    target_set = set(targets) | {r.target for r in results}
+    successful = {r.target for r in results if r.status == ScanStatus.SUCCESS}
+    failed_tools = {r.tool for r in results if r.status in (ScanStatus.FAILED, ScanStatus.TIMEOUT)}
+
+    unique: dict[tuple[str, str, CoverageReason], CoverageGap] = {}
+    for gap in gaps or []:
+        unique[(gap.tool, gap.target, gap.reason)] = gap
+    for result in results:
+        if result.status in (ScanStatus.FAILED, ScanStatus.TIMEOUT):
+            gap = CoverageGap(
+                tool=result.tool,
+                target=result.target,
+                reason=CoverageReason.FAILED,
+                detail=result.error or result.status.value,
+            )
+            unique.setdefault((gap.tool, gap.target, gap.reason), gap)
+
+    skipped_tools = {
+        gap.tool
+        for gap in unique.values()
+        if gap.reason in (CoverageReason.TYPE_GATED, CoverageReason.NOT_APPLICABLE) and gap.tool
+    }
+    return CoverageSummary(
+        in_scope_targets=len(target_set),
+        tested_targets=len(successful),
+        assets_by_type=assets_by_type or {},
+        tested_assets=len(successful),
+        untested_assets=max(len(target_set) - len(successful), 0),
+        gaps=list(unique.values()),
+        tools_run=len({r.tool for r in results}),
+        tools_failed=len(failed_tools),
+        tools_skipped=len(skipped_tools),
+    )
+
+
 class Assessment(BaseModel):
     """Top-level result produced by a full scan, passed to reporters."""
 
@@ -134,6 +199,7 @@ class Assessment(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
     chain_edges: list[ChainEdge] = Field(default_factory=list)
     agent_reports: list[AgentReport] = Field(default_factory=list)
+    coverage: CoverageSummary = Field(default_factory=CoverageSummary)
 
     @classmethod
     def from_results(
@@ -148,6 +214,9 @@ class Assessment(BaseModel):
         assets_by_type: dict[str, int] | None = None,
         waves_run: int = 0,
         agent_reports: list[AgentReport] | None = None,
+        coverage: CoverageSummary | None = None,
+        coverage_gaps: list[CoverageGap] | None = None,
+        targets: list[str] | None = None,
     ) -> "Assessment":
         stats = _compute_stats(results)
         if assets_by_type:
@@ -162,6 +231,13 @@ class Assessment(BaseModel):
             metadata=metadata or {},
             chain_edges=chain_edges or [],
             agent_reports=agent_reports or [],
+            coverage=coverage
+            or build_coverage_summary(
+                results,
+                targets or sorted({r.target for r in results}),
+                coverage_gaps,
+                assets_by_type,
+            ),
         )
 
     def refresh_stats(self) -> None:

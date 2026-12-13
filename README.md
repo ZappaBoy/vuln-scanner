@@ -872,6 +872,11 @@ enabled = true
 formats    = ["markdown", "html", "json"]
 output_dir = "./reports"
 
+[store]
+enabled        = true     # persist runs/findings/execution evidence to SQLite
+path           = "./reports/vuln-scanner.db"
+keep_artifacts = true     # write redacted stdout/stderr under <run_dir>/artifacts/
+
 [defectdojo]
 url             = "http://localhost:8080"
 api_key         = ""
@@ -937,6 +942,9 @@ allow_git_clone = false
 | `VS_INCLUDE_CATEGORIES` | `--include-categories` | Whitelist categories |
 | `VS_EXCLUDE_CATEGORIES` | `--exclude-categories` | Blacklist categories |
 | `VS_OUTPUT_DIR` | `--output-dir` | Report output directory |
+| `VS_STORE_ENABLED` | `--no-store` | Disable the SQLite run/evidence store |
+| `VS_STORE_PATH` | `--db PATH` | Store database path |
+| `VS_STORE_KEEP_ARTIFACTS` | — | Keep redacted stdout/stderr artifacts |
 
 ### Reports
 

@@ -1,5 +1,6 @@
 import logging
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from vuln_scanner.plugins import load_plugins
 from vuln_scanner.port_router import extract_web_targets
 from vuln_scanner.reports import get_reporter
 from vuln_scanner.scope import ScopeValidator
+from vuln_scanner.store.recorder import RunRecorder
 from vuln_scanner.tools import TOOL_REGISTRY
 
 _REPORT_EXT = {
@@ -154,7 +156,8 @@ def main() -> None:
 
     # ── Run directory — all assets for this scan go here ─────────────────────
     timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
-    run_dir = Path(config.report.output_dir) / f"run_{timestamp}"
+    run_id = f"run_{timestamp}_{uuid.uuid4().hex[:6]}"
+    run_dir = Path(config.report.output_dir) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     _add_file_handler(run_dir / "scan.log")
     log.info("Run directory: %s", run_dir)
@@ -199,31 +202,40 @@ def main() -> None:
 
     results: list = []
     assessment: Assessment | None = None
+    coverage_gaps: list = []
     exit_code = 0
+
+    recorder = RunRecorder.from_config(config, run_id=run_id, run_dir=run_dir, targets=targets)
+    recorder.start()
 
     # ── Phase: Main scan ──────────────────────────────────────────────────────
     tool_log_dir = run_dir / "tool_logs"
     tools = [cls() for cls in plugin_registry.values()]
-    orchestrator = ScanOrchestrator(config=config, tools=tools, log_dir=tool_log_dir)
+    orchestrator = ScanOrchestrator(config=config, tools=tools, log_dir=tool_log_dir, recorder=recorder)
     try:
         results = orchestrator.run()
     except Exception:
         log.exception("Main scan failed.")
         exit_code = 1
+    coverage_gaps.extend(orchestrator.coverage_gaps)
 
     # ── Phase: Port routing ───────────────────────────────────────────────────
     try:
         web_from_ports = extract_web_targets(results, scope=scope, existing=set(targets))
         if web_from_ports:
             log.info("Port routing: %d new web target(s) from open ports.", len(web_from_ports))
-            config.scan.targets = targets + web_from_ports
+            targets = targets + web_from_ports
+            config.scan.targets = targets
             from vuln_scanner.tools.enums import TargetType
 
             web_only_tools = [t for t in tools if TargetType.URL in t.applicable_targets or not t.applicable_targets]
             web_config = config.model_copy(deep=True)
             web_config.scan.targets = web_from_ports
-            web_orchestrator = ScanOrchestrator(config=web_config, tools=web_only_tools, log_dir=tool_log_dir)
+            web_orchestrator = ScanOrchestrator(
+                config=web_config, tools=web_only_tools, log_dir=tool_log_dir, recorder=recorder
+            )
             results = list(results) + web_orchestrator.run()
+            coverage_gaps.extend(web_orchestrator.coverage_gaps)
     except Exception:
         log.exception("Port routing scan failed — using main scan results.")
 
@@ -235,6 +247,8 @@ def main() -> None:
             chain_edges=orchestrator.chain_edges,
             assets_by_type=orchestrator.assets_by_type,
             waves_run=orchestrator.waves_run,
+            coverage_gaps=coverage_gaps,
+            targets=targets,
         )
     except Exception:
         log.exception("Assessment assembly failed.")
@@ -336,6 +350,10 @@ def main() -> None:
         except Exception:
             log.exception("Agent phase failed — continuing without agent results.")
 
+    # ── Phase: Persist final findings (post-LLM/PoC/agent enrichment) ─────────
+    if assessment is not None:
+        recorder.record_assessment(assessment)
+
     # ── Phase: Report writing ─────────────────────────────────────────────────
     # If assembly failed but we have raw results, build a minimal partial report.
     if assessment is None and results:
@@ -369,6 +387,9 @@ def main() -> None:
         DefectDojoClient(config.defectdojo).push(results)
     except Exception:
         log.exception("DefectDojo push failed.")
+
+    recorder.finish(status="completed" if exit_code == 0 else "failed", exit_code=exit_code)
+    recorder.close()
 
     if exit_code:
         sys.exit(exit_code)

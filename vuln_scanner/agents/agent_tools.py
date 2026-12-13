@@ -16,6 +16,7 @@ from vuln_scanner.agents.deps import AgentDeps, ContainerGateError, ScopeViolati
 from vuln_scanner.agents.guards import denylist_check
 from vuln_scanner.agents.models import AgentFinding, AgentKind, AgentNote, AgentPoc, CodeLanguage
 from vuln_scanner.agents.sandbox import run_code_sandboxed
+from vuln_scanner.agents.untrusted import frame_untrusted
 
 log = logging.getLogger(__name__)
 
@@ -138,8 +139,8 @@ def run_tool(deps: AgentDeps, tool_name: str, args: list[str], target: str = "")
         "tool": tool_name,
         "exit_code": result.exit_code,
         "timed_out": result.timed_out,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
+        "stdout": frame_untrusted(result.stdout, label="run_tool stdout"),
+        "stderr": frame_untrusted(result.stderr, label="run_tool stderr"),
         "error": result.error,
     }
 
@@ -196,8 +197,8 @@ def run_code(deps: AgentDeps, language: str, code: str) -> dict:
         "executed": True,
         "exit_code": result.exit_code,
         "timed_out": result.timed_out,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
+        "stdout": frame_untrusted(result.stdout, label="run_code stdout"),
+        "stderr": frame_untrusted(result.stderr, label="run_code stderr"),
     }
 
 
@@ -340,6 +341,7 @@ def http_request(
         "truncated": truncated,
         "request": _format_request(method, url, request_headers, body),
         "response": _format_response(status_code, reason, response_headers, body_text, truncated),
+        "untrusted_body": frame_untrusted(body_text, label="http_request body"),
     }
 
 
@@ -475,9 +477,7 @@ def recall(deps: AgentDeps, tag: str = "") -> str:
         scope = f" tagged [{tag}]" if tag else ""
         return f"No notes recorded{scope} yet."
 
-    lines = [
-        f"#{entry.seq}" + (f" [{entry.tag}]" if entry.tag else "") + f": {entry.text}" for entry in entries
-    ]
+    lines = [f"#{entry.seq}" + (f" [{entry.tag}]" if entry.tag else "") + f": {entry.text}" for entry in entries]
     return "\n".join(lines)
 
 

@@ -1,17 +1,19 @@
-
-
 import asyncio
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from vuln_scanner.assets import Asset, AssetStore, AssetType
 from vuln_scanner.config.models import AppConfig
-from vuln_scanner.model import ChainEdge
+from vuln_scanner.model import ChainEdge, CoverageGap
 from vuln_scanner.scope import ScopeValidator
 from vuln_scanner.tools.abstract import AbstractTool
-from vuln_scanner.tools.enums import ScanMode, ScanStatus
+from vuln_scanner.tools.enums import CoverageReason, ScanMode, ScanStatus
 from vuln_scanner.tools.models import ScanInput, ScanResult
+
+if TYPE_CHECKING:
+    from vuln_scanner.store.recorder import RunRecorder
 
 log = logging.getLogger(__name__)
 
@@ -40,16 +42,29 @@ __all__ = ["ScanOrchestrator", "ProgressAwareHandler"]
 
 
 class ScanOrchestrator:
-    def __init__(self, config: AppConfig, tools: list[AbstractTool], log_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        config: AppConfig,
+        tools: list[AbstractTool],
+        log_dir: Path | None = None,
+        recorder: "RunRecorder | None" = None,
+    ) -> None:
         self._config = config
         self._tools = tools
         self._log_dir = log_dir
+        self._recorder = recorder
         if log_dir is not None:
             log_dir.mkdir(parents=True, exist_ok=True)
         # Populated after run() when chaining is enabled
         self.chain_edges: list[ChainEdge] = []
         self.assets_by_type: dict[str, int] = {}
         self.waves_run: int = 0
+        self.coverage_gaps: list[CoverageGap] = []
+
+    def _record_gap(self, tool: str, target: str, reason: CoverageReason, detail: str = "") -> None:
+        gap = CoverageGap(tool=tool, target=target, reason=reason, detail=detail)
+        if gap not in self.coverage_gaps:
+            self.coverage_gaps.append(gap)
 
     def _filter_tools(self) -> list[AbstractTool]:
         cfg_tools = self._config.tools
@@ -118,6 +133,9 @@ class ScanOrchestrator:
             except OSError as exc:
                 log.debug("Could not write tool log for %s: %s", label, exc)
 
+        if self._recorder is not None:
+            self._recorder.record_result(result)
+
         icon = "✓" if result.status == ScanStatus.SUCCESS else ("-" if result.status == ScanStatus.SKIPPED else "✗")
         findings_note = f"  {len(result.findings)} finding(s)" if result.findings else ""
         log.info("%s %-22s  %s  (%.1fs%s)", icon, tool.name, target, result.duration, findings_note)
@@ -141,6 +159,7 @@ class ScanOrchestrator:
                     tasks.append((tool, target))
                 else:
                     skipped_count += 1
+                    self._record_gap(tool.name, target, CoverageReason.TYPE_GATED)
                     log.debug("Skipping '%s' for '%s': type not applicable.", tool.name, target)
 
         log.info(
@@ -206,6 +225,10 @@ class ScanOrchestrator:
         # Shared executor across all waves
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             # ── Wave 0 ────────────────────────────────────────────────────────
+            for tool in wave0_tools:
+                for target in targets:
+                    if not tool.applies_to(target):
+                        self._record_gap(tool.name, target, CoverageReason.TYPE_GATED)
             wave0_pairs = [
                 (tool, t)
                 for tool in wave0_tools
@@ -226,7 +249,7 @@ class ScanOrchestrator:
                 for (tool, t), r in zip(wave0_pairs, w0_results):
                     done_set.add((tool.name, t))
                     for asset in tool.extract_assets(r):
-                        self._maybe_add_asset(asset, store, scope_cfg, mode, budgets)
+                        self._maybe_add_asset(asset, store, scope_cfg, mode, budgets, self.coverage_gaps)
 
             # ── Subsequent waves ─────────────────────────────────────────────
             for wave_num in range(1, chaining_cfg.max_depth + 1):
@@ -242,6 +265,7 @@ class ScanOrchestrator:
                             if (tool.name, target_val) in done_set:
                                 continue
                             if not tool.applies_to(target_val):
+                                self._record_gap(tool.name, target_val, CoverageReason.TYPE_GATED)
                                 continue
                             if not tool.asset_predicate(asset):
                                 continue
@@ -259,13 +283,15 @@ class ScanOrchestrator:
                     if key not in seen_wave:
                         seen_wave.add(key)
                         deduped.append((tool, t, asset))
-                        chain_edges.append(ChainEdge(
-                            source_tool=asset.source or "seed",
-                            asset_type=asset.type.value,
-                            asset_value=asset.value,
-                            triggered_tool=tool.name,
-                            wave=wave_num,
-                        ))
+                        chain_edges.append(
+                            ChainEdge(
+                                source_tool=asset.source or "seed",
+                                asset_type=asset.type.value,
+                                asset_value=asset.value,
+                                triggered_tool=tool.name,
+                                wave=wave_num,
+                            )
+                        )
 
                 tracker.add_total(len(deduped))
                 log.info("Wave %d: %d task(s).", wave_num, len(deduped))
@@ -286,7 +312,7 @@ class ScanOrchestrator:
                 for (tool, t, _), r in zip(deduped, wave_results):
                     done_set.add((tool.name, t))
                     for asset in tool.extract_assets(r):
-                        self._maybe_add_asset(asset, store, scope_cfg, mode, budgets)
+                        self._maybe_add_asset(asset, store, scope_cfg, mode, budgets, self.coverage_gaps)
 
                 waves_completed = wave_num
 
@@ -304,6 +330,7 @@ class ScanOrchestrator:
         scope_cfg: ScopeValidator,
         mode: ScanMode,
         budgets: dict[str, int],
+        gaps: list[CoverageGap] | None = None,
     ) -> None:
         """Gate and store a newly discovered asset."""
         # Mode-aware gate: passive modes only propagate passive asset types
@@ -318,6 +345,10 @@ class ScanOrchestrator:
             log.debug(
                 "Chaining: budget exhausted for %s (budget=%d), dropping %s.", asset.type.value, budget, asset.value
             )
+            if gaps is not None:
+                gaps.append(
+                    CoverageGap(tool="", target=asset.value, reason=CoverageReason.BUDGET_EXHAUSTED, detail=asset.type.value)
+                )
             return
 
         # Scope gate: only URL and hostname-like assets are scope-checked,
@@ -331,6 +362,10 @@ class ScanOrchestrator:
         ):
             if not scope_cfg.is_in_scope(val, discovered=True):
                 log.debug("Chaining: scope rejected asset: %s (%s)", val, asset.type.value)
+                if gaps is not None:
+                    gaps.append(
+                        CoverageGap(tool="", target=val, reason=CoverageReason.OUT_OF_SCOPE, detail=asset.type.value)
+                    )
                 return
 
         store.add(asset)

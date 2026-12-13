@@ -29,6 +29,14 @@ class ScanStatus(str, Enum):
     TIMEOUT = "timeout"
 
 
+class CoverageReason(str, Enum):
+    OUT_OF_SCOPE = "out_of_scope"
+    TYPE_GATED = "type_gated"
+    FAILED = "failed"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    NOT_APPLICABLE = "not_applicable"
+
+
 class ScanMode(str, Enum):
     PARANOID = "paranoid"
     PASSIVE = "passive"

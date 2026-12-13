@@ -307,3 +307,12 @@ timeout            = 900
 max_tool_calls     = 60
 allow_exploitation = false              # true + active/aggressive mode → live exec
 require_approval   = true              # true → always emit plan, never fire
+
+# ── Run store / execution evidence ───────────────────────────────────────────
+# Every scan persists runs, tool executions (redacted argv, stdout/stderr paths,
+# exit code, SHA-256) and deduplicated findings to SQLite.  Artifacts stay under
+# <run_dir>/artifacts/ with 0600/0700 permissions.  Disable with --no-store.
+[store]
+enabled        = true
+path           = "./reports/vuln-scanner.db"
+keep_artifacts = true

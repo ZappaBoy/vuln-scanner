@@ -940,6 +940,18 @@ allow_git_clone = false
 
 ---
 
+## Read-only API
+
+```bash
+vuln-scanner --serve --host 127.0.0.1 --port 8787
+```
+
+Endpoints: `/health`, `/runs`, `/runs/{id}`, `/runs/{id}/findings`,
+`/runs/{id}/tools`, `/runs/{id}/artifacts`, `/runs/{id}/manifest`,
+`/waivers`, `/diff?old=...&new=...`. The service is read-only and binds to
+loopback by default; put an authenticating reverse proxy in front before
+exposing it.
+
 ## Environment Variables
 
 ### Core

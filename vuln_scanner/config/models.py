@@ -18,6 +18,8 @@ class ReportFormat(str, Enum):
     HTML = "html"
     JSON = "json"
     PDF = "pdf"
+    SARIF = "sarif"
+    CYCLONEDX = "cyclonedx"
 
 
 class ThrottleConfig(BaseModel):

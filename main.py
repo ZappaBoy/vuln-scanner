@@ -22,6 +22,8 @@ _REPORT_EXT = {
     ReportFormat.HTML: "html",
     ReportFormat.JSON: "json",
     ReportFormat.PDF: "pdf",
+    ReportFormat.SARIF: "sarif",
+    ReportFormat.CYCLONEDX: "cdx.json",
 }
 
 # ── Logging setup ─────────────────────────────────────────────────────────────
@@ -117,6 +119,14 @@ def main() -> None:
     log = logging.getLogger(__name__)
 
     config = load_config(args)
+
+    if getattr(args, "serve", False):
+        import uvicorn
+
+        from vuln_scanner.api.app import create_app
+
+        uvicorn.run(create_app(config.store.path), host=args.host, port=args.port)
+        sys.exit(0)
 
     if getattr(args, "list_runs", False):
         from vuln_scanner.store import open_store

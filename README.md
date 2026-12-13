@@ -853,6 +853,8 @@ rate_limit = null        # requests/sec; null = no limit
 # Authenticated scanning — forwarded to all applicable web tools
 [scan.auth]
 bearer_token = ""        # Authorization: Bearer <token>
+# bearer_token_ref = "env:LAB_TOKEN"   # env:NAME or file:PATH
+# password_ref     = "env:LAB_PASSWORD"
 username     = ""        # HTTP Basic username
 password     = ""        # HTTP Basic password
 login_url    = ""        # Form-based login URL
@@ -869,6 +871,8 @@ include = ["web", "ssl"] # limit to these categories; empty = all
 
 [plugins]
 enabled = true
+manifest_required = false   # require <plugin>.manifest.json (API version + SHA-256)
+# allow = ["company_scanner"]
 # dirs = ["/opt/company-scanners"]
 
 [report]
@@ -952,6 +956,10 @@ allow_git_clone = false
 | `VS_INCLUDE_CATEGORIES` | `--include-categories` | Whitelist categories |
 | `VS_EXCLUDE_CATEGORIES` | `--exclude-categories` | Blacklist categories |
 | `VS_OUTPUT_DIR` | `--output-dir` | Report output directory |
+| `VS_AUTH_BEARER_REF` | `--auth-bearer-ref` | env:/file: reference for the bearer token |
+| `VS_AUTH_PASSWORD_REF` | `--auth-pass-ref` | env:/file: reference for the password |
+| `VS_PLUGINS_MANIFEST_REQUIRED` | `--require-plugin-manifest` | Require signed plugin manifests |
+| `VS_PLUGINS_ALLOW` | `--plugin-allow` | Plugin file-stem allowlist |
 | `VS_THROTTLE_ENABLED` | `--throttle` / `--no-throttle` | Global per-host pacing |
 | `VS_THROTTLE_RATE` | `--throttle-rate` | Per-host requests per second |
 | `VS_THROTTLE_BURST` | `--throttle-burst` | Per-host burst |

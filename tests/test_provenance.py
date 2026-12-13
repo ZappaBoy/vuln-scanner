@@ -37,12 +37,10 @@ def test_manifest_is_stable_for_same_inputs(tmp_path):
     report = tmp_path / "report.json"
     report.write_text("{}")
     first = json.loads(
-        write_manifest(tmp_path / "m1.json", run_id="r", config=config, report_paths=[report], artifacts=[])
-        .read_text()
+        write_manifest(tmp_path / "m1.json", run_id="r", config=config, report_paths=[report], artifacts=[]).read_text()
     )
     second = json.loads(
-        write_manifest(tmp_path / "m2.json", run_id="r", config=config, report_paths=[report], artifacts=[])
-        .read_text()
+        write_manifest(tmp_path / "m2.json", run_id="r", config=config, report_paths=[report], artifacts=[]).read_text()
     )
     assert first["config_hash"] == second["config_hash"]
     assert first["reports"] == second["reports"]

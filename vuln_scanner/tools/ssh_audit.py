@@ -85,6 +85,7 @@ class SSHAuditTool(AbstractTool):
 
     def run(self, target: str, scan_input: ScanInput) -> ScanResult:
         from vuln_scanner.tools.abstract import _parse_open_port
+
         host, port = _parse_open_port(target)
         if port and port not in _SSH_PORTS:
             return ScanResult(tool=self.name, target=target, duration=0.0, status=ScanStatus.SKIPPED)

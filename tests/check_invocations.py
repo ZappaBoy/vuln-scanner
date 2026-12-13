@@ -61,8 +61,8 @@ _BAD_ARG_MARKERS = (
     "no such option",
     "error: argument",
     "error: unrecognized",
-    "error: invalid option",   # flag-level error only; avoids matching resource-not-found
-    "error: invalid choice",   # argparse choice error
+    "error: invalid option",  # flag-level error only; avoids matching resource-not-found
+    "error: invalid choice",  # argparse choice error
     "illegal option",
     "unexpected argument",
     "does not accept",
@@ -143,8 +143,7 @@ def _invoke(tool_name: str) -> InvResult:
     target = _pick_target(cls)
     if target is None:
         applicable = cls.model_fields["applicable_targets"].default
-        return InvResult(name=tool_name, status=STATUS_SKIPPED,
-                         detail=f"no fake target for {set(applicable)}")
+        return InvResult(name=tool_name, status=STATUS_SKIPPED, detail=f"no fake target for {set(applicable)}")
     scan_input = ScanInput(targets=[target], timeout=_EXECUTION_TIMEOUT, mode=_MODE)
     tool = cls()
 
@@ -171,16 +170,15 @@ def _invoke(tool_name: str) -> InvResult:
     #    "Couldn't load Cargo.lock … entity not found"); exit 126 is kics's own
     #    error code for "scan completed with errors", not a missing binary.
     _MISSING_MARKERS = (
-        "binary not found",           # abstract.py FileNotFoundError handler
-        "command not found",          # sh: <cmd>: command not found
+        "binary not found",  # abstract.py FileNotFoundError handler
+        "command not found",  # sh: <cmd>: command not found
         "no such file or directory",  # dynamic linker / ld-linux failures
-        "exit code 127",              # sh: exec: <cmd>: not found
+        "exit code 127",  # sh: exec: <cmd>: not found
     )
     if result.status == ScanStatus.FAILED:
         err_low = err.lower()
         if any(m in err_low for m in _MISSING_MARKERS):
-            return InvResult(name=tool_name, status=STATUS_MISSING, target=target,
-                             detail=err, output_snippet=snippet)
+            return InvResult(name=tool_name, status=STATUS_MISSING, target=target, detail=err, output_snippet=snippet)
 
     # 1b. Python import/dependency errors — tool ran but crashed during startup
     _PYTHON_ERR_MARKERS = (
@@ -191,9 +189,13 @@ def _invoke(tool_name: str) -> InvResult:
     )
     combined_low = (raw + err).lower()
     if result.status == ScanStatus.FAILED and any(m in combined_low for m in _PYTHON_ERR_MARKERS):
-        return InvResult(name=tool_name, status=STATUS_ERROR, target=target,
-                         detail=f"Python import error: {err[:120] or raw[:120]}",
-                         output_snippet=snippet)
+        return InvResult(
+            name=tool_name,
+            status=STATUS_ERROR,
+            target=target,
+            detail=f"Python import error: {err[:120] or raw[:120]}",
+            output_snippet=snippet,
+        )
 
     # 2. Check combined output + error field for flag-rejection markers
     for text in (raw, err):
@@ -212,8 +214,7 @@ def _invoke(tool_name: str) -> InvResult:
     exit_info = result.status.value
     if result.status == ScanStatus.FAILED and err:
         exit_info = f"failed: {err[:80]}"
-        return InvResult(name=tool_name, status=STATUS_OK, target=target,
-                         detail=exit_info, output_snippet=snippet)
+        return InvResult(name=tool_name, status=STATUS_OK, target=target, detail=exit_info, output_snippet=snippet)
     return InvResult(name=tool_name, status=STATUS_OK, target=target, detail=exit_info)
 
 
@@ -278,8 +279,7 @@ def main() -> int:
     print(f"Invoking {len(tool_names)} tool(s)  timeout={timeout}s  workers={args.workers}")
     print("Legend: . ok  s skipped  F bad-flags  M missing  E error\n")
 
-    _SYM = {STATUS_OK: ".", STATUS_SKIPPED: "s", STATUS_BAD_FLAGS: "F",
-             STATUS_MISSING: "M", STATUS_ERROR: "E"}
+    _SYM = {STATUS_OK: ".", STATUS_SKIPPED: "s", STATUS_BAD_FLAGS: "F", STATUS_MISSING: "M", STATUS_ERROR: "E"}
 
     results: list[InvResult] = []
 
@@ -299,8 +299,11 @@ def main() -> int:
                 res = future.result(timeout=future_deadline)
             except concurrent.futures.TimeoutError:
                 name = futures[future]
-                res = InvResult(name=name, status=STATUS_ERROR,
-                                detail=f"hard deadline {future_deadline}s exceeded (subprocess hung)")
+                res = InvResult(
+                    name=name,
+                    status=STATUS_ERROR,
+                    detail=f"hard deadline {future_deadline}s exceeded (subprocess hung)",
+                )
             results.append(res)
             sym = _SYM.get(res.status, "?")
             if res.status == STATUS_MISSING:
@@ -316,7 +319,9 @@ def main() -> int:
         # Print partial results and exit cleanly.
         remaining = [futures[f] for f in futures if not f.done()]
         if remaining:
-            print(f"\n[interrupted — {len(remaining)} tool(s) still running: {', '.join(remaining[:5])}{'…' if len(remaining) > 5 else ''}]")
+            print(
+                f"\n[interrupted — {len(remaining)} tool(s) still running: {', '.join(remaining[:5])}{'…' if len(remaining) > 5 else ''}]"
+            )
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
@@ -342,5 +347,6 @@ def main() -> int:
 
 if __name__ == "__main__":
     import os as _os
+
     # os._exit bypasses atexit/thread-join so hung tool threads don't block shutdown.
     _os._exit(main())

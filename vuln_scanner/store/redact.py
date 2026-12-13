@@ -41,6 +41,14 @@ class SecretRedactor:
         add(config.nuclei.interactsh_token)
         add(config.auth.bearer_token)
         add(config.auth.password)
+        for ref in (config.auth.bearer_token_ref, config.auth.password_ref):
+            if ref:
+                try:
+                    from vuln_scanner.config.secrets import resolve_secret
+
+                    add(resolve_secret(ref))
+                except ValueError:
+                    pass
         for cookie in config.auth.cookies.values():
             add(cookie)
         for name, header in config.auth.headers.items():
@@ -54,6 +62,14 @@ class SecretRedactor:
         for target_auth in config.auth.targets.values():
             add(target_auth.bearer_token)
             add(target_auth.password)
+            for ref in (target_auth.bearer_token_ref, target_auth.password_ref):
+                if ref:
+                    try:
+                        from vuln_scanner.config.secrets import resolve_secret
+
+                        add(resolve_secret(ref))
+                    except ValueError:
+                        pass
             for cookie in target_auth.cookies.values():
                 add(cookie)
             for name, header in target_auth.headers.items():

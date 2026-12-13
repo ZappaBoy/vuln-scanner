@@ -87,11 +87,13 @@ class MasscanTool(AbstractTool):
             protocol = f.raw.get("protocol", "tcp")
             service = f.raw.get("service", "unknown")
             if port:
-                assets.append(Asset(
-                    type=AssetType.OPEN_PORT,
-                    value=f"{f.target}:{port}/{protocol}",
-                    source=self.name,
-                    target=result.target,
-                    meta={"port": port, "protocol": protocol, "service": service},
-                ))
+                assets.append(
+                    Asset(
+                        type=AssetType.OPEN_PORT,
+                        value=f"{f.target}:{port}/{protocol}",
+                        source=self.name,
+                        target=result.target,
+                        meta={"port": port, "protocol": protocol, "service": service},
+                    )
+                )
         return assets

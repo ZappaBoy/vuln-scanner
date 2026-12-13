@@ -103,10 +103,7 @@ class ProgressTracker:
             display += f" +{len(names) - 5}"
         suffix = f"  [{display}]" if display else ""
         prefix = f"{self._phase} " if self._phase else ""
-        line = (
-            f"\r\033[2K  {prefix}[{bar}] {self._done}/{self._total}  "
-            f"✓{self._ok} ✗{self._fail} ~{self._skip}{suffix}"
-        )
+        line = f"\r\033[2K  {prefix}[{bar}] {self._done}/{self._total}  ✓{self._ok} ✗{self._fail} ~{self._skip}{suffix}"
         print(line, end="", flush=True, file=sys.stderr)
         self._rendered = True
 

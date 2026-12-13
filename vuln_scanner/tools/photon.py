@@ -78,7 +78,8 @@ class PhotonTool(AbstractTool):
     def extract_assets(self, result: ScanResult) -> list[Asset]:
         return [
             Asset(type=AssetType.URL, value=f.raw["url"], source=self.name, target=result.target)
-            for f in result.findings if f.raw.get("url", "").startswith("http")
+            for f in result.findings
+            if f.raw.get("url", "").startswith("http")
         ]
 
     def run(self, target: str, scan_input: ScanInput) -> ScanResult:

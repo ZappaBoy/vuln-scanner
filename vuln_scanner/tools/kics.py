@@ -62,10 +62,14 @@ class KICSTool(AbstractTool):
         tmpdir = tempfile.mkdtemp(prefix="vs_kics_")
         try:
             cmd = [
-                "kics", "scan",
-                "--path", target,
-                "--output-path", tmpdir,
-                "--report-formats", "json",
+                "kics",
+                "scan",
+                "--path",
+                target,
+                "--output-path",
+                tmpdir,
+                "--report-formats",
+                "json",
                 "--no-progress",
                 "--silent",
             ]

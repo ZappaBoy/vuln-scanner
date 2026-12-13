@@ -68,9 +68,13 @@ class _EnvSettings(BaseSettings):
     auth_username: str | None = None
     auth_password: str | None = None
     auth_login_url: str | None = None
+    auth_bearer_ref: str | None = None
+    auth_password_ref: str | None = None
     # Plugins
     plugins_enabled: str | None = None
     plugins_dirs: list[str] | None = None
+    plugins_manifest_required: str | None = None
+    plugins_allow: list[str] | None = None
     # Proxy (VS_PROXY)
     proxy: str | None = None
     # Noise governor (VS_THROTTLE_*)
@@ -221,6 +225,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--auth-user", metavar="USERNAME", help="HTTP Basic username. (env: VS_AUTH_USERNAME)")
     parser.add_argument("--auth-pass", metavar="PASSWORD", help="HTTP Basic password. (env: VS_AUTH_PASSWORD)")
     parser.add_argument("--auth-login-url", metavar="URL", help="Form login URL. (env: VS_AUTH_LOGIN_URL)")
+    parser.add_argument("--auth-bearer-ref", metavar="REF", help="env:NAME or file:PATH for the bearer token.")
+    parser.add_argument("--auth-pass-ref", metavar="REF", help="env:NAME or file:PATH for the password.")
     parser.add_argument(
         "--auth-cookie",
         nargs="+",
@@ -240,6 +246,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--plugin-dir", nargs="+", metavar="DIR", dest="plugin_dirs", help="Extra directories to scan for plugins."
     )
+    parser.add_argument("--require-plugin-manifest", action="store_true", help="Require a signed plugin manifest.")
+    parser.add_argument("--plugin-allow", nargs="+", metavar="NAME", help="Only load these plugin file stems.")
 
     # Scope
     parser.add_argument(
@@ -540,6 +548,10 @@ def load_config(args: Namespace) -> AppConfig:
         data["auth"]["password"] = env.auth_password
     if env.auth_login_url is not None:
         data["auth"]["login_url"] = env.auth_login_url
+    if env.auth_bearer_ref is not None:
+        data["auth"]["bearer_token_ref"] = env.auth_bearer_ref
+    if env.auth_password_ref is not None:
+        data["auth"]["password_ref"] = env.auth_password_ref
 
     # Plugins env layer
     data.setdefault("plugins", {})
@@ -547,6 +559,11 @@ def load_config(args: Namespace) -> AppConfig:
         data["plugins"]["enabled"] = _parse_bool_env(env.plugins_enabled)
     if env.plugins_dirs is not None:
         data["plugins"]["dirs"] = env.plugins_dirs
+    _require_manifest = _parse_bool_env(env.plugins_manifest_required)
+    if _require_manifest is not None:
+        data["plugins"]["manifest_required"] = _require_manifest
+    if env.plugins_allow is not None:
+        data["plugins"]["allow"] = env.plugins_allow
 
     # Proxy env layer
     if env.proxy is not None:
@@ -683,6 +700,10 @@ def load_config(args: Namespace) -> AppConfig:
         data["auth"]["password"] = args.auth_pass
     if getattr(args, "auth_login_url", None):
         data["auth"]["login_url"] = args.auth_login_url
+    if getattr(args, "auth_bearer_ref", None):
+        data["auth"]["bearer_token_ref"] = args.auth_bearer_ref
+    if getattr(args, "auth_pass_ref", None):
+        data["auth"]["password_ref"] = args.auth_pass_ref
     if getattr(args, "auth_cookies", None):
         cookies = {k: v for k, v in (c.split("=", 1) for c in args.auth_cookies if "=" in c)}
         data["auth"].setdefault("cookies", {}).update(cookies)
@@ -692,6 +713,10 @@ def load_config(args: Namespace) -> AppConfig:
 
     # Plugins CLI layer
     data.setdefault("plugins", {})
+    if getattr(args, "require_plugin_manifest", False):
+        data["plugins"]["manifest_required"] = True
+    if getattr(args, "plugin_allow", None):
+        data["plugins"]["allow"] = args.plugin_allow
     if getattr(args, "no_plugins", False):
         data["plugins"]["enabled"] = False
     if getattr(args, "plugin_dirs", None):

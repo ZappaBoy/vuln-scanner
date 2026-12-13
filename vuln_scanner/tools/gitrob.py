@@ -23,7 +23,14 @@ class GitrobTool(AbstractTool):
         org = target.replace("https://github.com/", "").split("/")[0]
         cmd = [self.binary, "--output-json", "/dev/stdout", org]
         if scan_input.auth.bearer_token:
-            cmd = [self.binary, "--github-access-token", scan_input.auth.bearer_token, "--output-json", "/dev/stdout", org]
+            cmd = [
+                self.binary,
+                "--github-access-token",
+                scan_input.auth.bearer_token,
+                "--output-json",
+                "/dev/stdout",
+                org,
+            ]
         return cmd
 
     def parse_output(self, raw: str, target: str) -> list[Finding]:

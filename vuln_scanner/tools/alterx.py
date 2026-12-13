@@ -42,13 +42,19 @@ class AlterxTool(AbstractTool):
             )
         except subprocess.TimeoutExpired:
             return ScanResult(
-                tool=self.name, target=target, duration=float(scan_input.timeout),
-                status=ScanStatus.TIMEOUT, error=f"Timed out after {scan_input.timeout}s",
+                tool=self.name,
+                target=target,
+                duration=float(scan_input.timeout),
+                status=ScanStatus.TIMEOUT,
+                error=f"Timed out after {scan_input.timeout}s",
             )
         except FileNotFoundError:
             return ScanResult(
-                tool=self.name, target=target, duration=0.0,
-                status=ScanStatus.FAILED, error=f"Binary not found: {self.binary}",
+                tool=self.name,
+                target=target,
+                duration=0.0,
+                status=ScanStatus.FAILED,
+                error=f"Binary not found: {self.binary}",
             )
 
     def parse_output(self, raw: str, target: str) -> list[Finding]:
@@ -74,5 +80,6 @@ class AlterxTool(AbstractTool):
     def extract_assets(self, result: ScanResult) -> list[Asset]:
         return [
             Asset(type=AssetType.SUBDOMAIN, value=f.raw["subdomain"], source=self.name, target=result.target)
-            for f in result.findings if f.raw.get("subdomain")
+            for f in result.findings
+            if f.raw.get("subdomain")
         ]

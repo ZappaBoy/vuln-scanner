@@ -84,11 +84,13 @@ class NaabuTool(AbstractTool):
             protocol = f.raw.get("protocol", "tcp")
             host = f.raw.get("ip", f.raw.get("host", f.target))
             if port:
-                assets.append(Asset(
-                    type=AssetType.OPEN_PORT,
-                    value=f"{host}:{port}/{protocol}",
-                    source=self.name,
-                    target=result.target,
-                    meta={"port": port, "protocol": protocol, "service": "unknown"},
-                ))
+                assets.append(
+                    Asset(
+                        type=AssetType.OPEN_PORT,
+                        value=f"{host}:{port}/{protocol}",
+                        source=self.name,
+                        target=result.target,
+                        meta={"port": port, "protocol": protocol, "service": "unknown"},
+                    )
+                )
         return assets

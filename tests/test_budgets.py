@@ -1,10 +1,9 @@
 """Whole-task budget ledger and sequential enforcement."""
 
 import asyncio
-from pathlib import Path
 
 from vuln_scanner.agents.budgets import UsageLedger
-from vuln_scanner.agents.models import AgentConfig, AgentKind, AgentReport, AgentStatus, OrchestrationConfig
+from vuln_scanner.agents.models import AgentConfig, AgentKind, AgentReport, AgentStatus
 from vuln_scanner.config.loader import build_arg_parser, load_config
 
 

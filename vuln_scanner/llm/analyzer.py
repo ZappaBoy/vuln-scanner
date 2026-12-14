@@ -33,7 +33,7 @@ def _severity_at_least(finding_sev: Severity, min_sev: Severity) -> bool:
         return True
 
 
-_TRUNCATE_RAW = 2_000   # chars of in-memory raw_output to send to LLM (fallback)
+_TRUNCATE_RAW = 2_000  # chars of in-memory raw_output to send to LLM (fallback)
 _LOG_TRUNCATE_LLM = 8_000  # chars read from the on-disk log file for LLM context
 
 

@@ -297,10 +297,47 @@ class MarkdownReporter(AbstractReporter):
             f"| Tools run | {stats.tools_run} |",
             f"| Tools with errors | {stats.tools_failed} |",
             f"| Tools skipped (binary not found) | {stats.tools_skipped} |",
-            "",
-            "---",
-            "",
         ]
+
+        coverage = assessment.coverage
+        if coverage.in_scope_targets:
+            lines += [
+                "",
+                "### 2.4 Coverage",
+                "",
+                "| Metric | Value |",
+                "|--------|-------|",
+                f"| In-scope targets | {coverage.in_scope_targets} |",
+                f"| Tested targets | {coverage.tested_targets} |",
+                f"| Untested targets | {coverage.untested_assets} |",
+                f"| Tools run | {coverage.tools_run} |",
+                f"| Tools failed | {coverage.tools_failed} |",
+                f"| Tools skipped by target type | {coverage.tools_skipped} |",
+            ]
+            if coverage.gaps:
+                lines += [
+                    "",
+                    "| Reason | Tool | Target | Detail |",
+                    "|--------|------|--------|--------|",
+                ]
+                for gap in coverage.gaps:
+                    lines.append(f"| {gap.reason.value} | `{gap.tool or '—'}` | `{gap.target}` | {gap.detail or '—'} |")
+
+        if assessment.waivers:
+            lines += [
+                "",
+                "### 2.5 Waivers",
+                "",
+                "| Status | Fingerprint | Owner | Expires | Note |",
+                "|--------|-------------|-------|---------|------|",
+            ]
+            for waiver in assessment.waivers:
+                lines.append(
+                    f"| {waiver.status} | `{waiver.fingerprint[:12]}` | {waiver.owner or '—'} | "
+                    f"{waiver.expires_at or '—'} | {waiver.note or '—'} |"
+                )
+
+        lines += ["", "---", "", ""]
         return lines
 
     # ── Severity guide ────────────────────────────────────────────────────────
@@ -638,8 +675,7 @@ class MarkdownReporter(AbstractReporter):
                     cls = ", ".join(f.vuln_class) or "—"
                     affected = f.affected_url or f.target or "—"
                     lines.append(
-                        f"| {f.severity.value} | {f.title} | {cls} | `{affected}` | "
-                        f"{'yes' if f.verified else 'no'} |"
+                        f"| {f.severity.value} | {f.title} | {cls} | `{affected}` | {'yes' if f.verified else 'no'} |"
                     )
                 lines.append("")
 

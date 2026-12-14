@@ -1,5 +1,6 @@
 import logging
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from vuln_scanner.plugins import load_plugins
 from vuln_scanner.port_router import extract_web_targets
 from vuln_scanner.reports import get_reporter
 from vuln_scanner.scope import ScopeValidator
+from vuln_scanner.store.recorder import RunRecorder
 from vuln_scanner.tools import TOOL_REGISTRY
 
 _REPORT_EXT = {
@@ -116,6 +118,43 @@ def main() -> None:
 
     config = load_config(args)
 
+    if getattr(args, "list_runs", False):
+        from vuln_scanner.store import open_store
+
+        store = None
+        try:
+            store = open_store(config.store.path)
+            with store._lock:
+                rows = store._conn.execute("SELECT * FROM runs ORDER BY started_at DESC").fetchall()
+            if not rows:
+                print("No stored runs.")
+            for row in rows:
+                print(f"{row['id']:<32} {row['status']:<10} {row['started_at']}  {row['report_dir']}")
+        except Exception as exc:
+            log.error("Could not list runs: %s", exc)
+            sys.exit(1)
+        finally:
+            if store is not None:
+                store.close()
+        sys.exit(0)
+
+    if getattr(args, "diff", None):
+        from vuln_scanner.store import open_store
+        from vuln_scanner.store.diff import diff_runs, format_diff
+
+        store = None
+        try:
+            store = open_store(config.store.path)
+            result = diff_runs(store, *args.diff)
+        except Exception as exc:
+            log.error("Run diff failed: %s", exc)
+            sys.exit(1)
+        finally:
+            if store is not None:
+                store.close()
+        print(format_diff(result))
+        sys.exit(0)
+
     # Load plugins (extends TOOL_REGISTRY in-place)
     plugin_registry = dict(TOOL_REGISTRY)
     load_plugins(config.plugins, plugin_registry)
@@ -123,6 +162,87 @@ def main() -> None:
     if args.list_tools:
         _cmd_list_tools(plugin_registry)
         sys.exit(0)
+
+    if (
+        getattr(args, "waivers", False)
+        or getattr(args, "waive", None) is not None
+        or getattr(args, "suppress", None) is not None
+    ):
+        from vuln_scanner.store import open_store
+        from vuln_scanner.tools.enums import FindingStatus
+
+        store = None
+        try:
+            store = open_store(config.store.path)
+            if getattr(args, "waivers", False):
+                rows = store.list_waivers()
+                if not rows:
+                    print("No active waivers.")
+                for row in rows:
+                    print(
+                        f"{row['status']:<14} {row['fingerprint'][:12]} "
+                        f"owner={row['owner'] or '—'} expires={row['expires_at'] or '—'} {row['note']}"
+                    )
+            else:
+                finding_id = args.waive if args.waive is not None else args.suppress
+                if not args.reason:
+                    log.error("--waive/--suppress requires --reason.")
+                    sys.exit(1)
+                status = FindingStatus.RISK_ACCEPTED if args.waive is not None else FindingStatus.FALSE_POSITIVE
+                finding = store.get_finding(finding_id)
+                store.set_waiver(finding["fingerprint"], status.value, args.reason, args.owner, args.until)
+                print(f"Recorded {status.value} for finding {finding_id} ({finding['fingerprint'][:12]}).")
+        except Exception as exc:
+            log.error("Waiver operation failed: %s", exc)
+            sys.exit(1)
+        finally:
+            if store is not None:
+                store.close()
+        sys.exit(0)
+
+    if getattr(args, "retest", None) is not None:
+        from vuln_scanner.store import open_store
+        from vuln_scanner.store.retest import RetestVerdict, retest_finding
+
+        store = None
+        try:
+            store = open_store(config.store.path)
+            result = retest_finding(store, args.retest, config, plugin_registry)
+        except Exception as exc:
+            log.error("Retest failed: %s", exc)
+            sys.exit(1)
+        finally:
+            if store is not None:
+                store.close()
+        print(f"Retest finding {result.finding_id}: {result.verdict.value} ({result.tool} -> {result.target})")
+        if result.notes:
+            print(f"  {result.notes}")
+        sys.exit(0 if result.verdict != RetestVerdict.ERROR else 1)
+
+    resume_run = None
+    if getattr(args, "resume", None) is not None:
+        from vuln_scanner.store import open_store
+
+        store = None
+        try:
+            store = open_store(config.store.path)
+            resume_run = store.latest_incomplete() if args.resume == "__latest__" else store.get_run(args.resume)
+        except Exception as exc:
+            log.error("Could not load run for resume: %s", exc)
+            sys.exit(1)
+        finally:
+            if store is not None:
+                store.close()
+        if resume_run is None:
+            log.error("No incomplete run to resume.")
+            sys.exit(1)
+        if resume_run["status"] == "completed":
+            log.error("Run %s is already completed; use --diff or a new scan.", resume_run["id"])
+            sys.exit(1)
+        import json as _json
+
+        config.scan.targets = _json.loads(resume_run["targets_json"])
+        log.info("Resuming run %s (%d stored target(s)).", resume_run["id"], len(config.scan.targets))
 
     if not config.scan.targets:
         log.error("No targets specified. Use --targets or set VS_TARGETS.")
@@ -153,8 +273,14 @@ def main() -> None:
     nuclei_configure(config.nuclei)
 
     # ── Run directory — all assets for this scan go here ─────────────────────
-    timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
-    run_dir = Path(config.report.output_dir) / f"run_{timestamp}"
+    if resume_run is not None:
+        run_id = resume_run["id"]
+        run_dir = Path(resume_run["report_dir"])
+        timestamp = resume_run["started_at"]
+    else:
+        timestamp = datetime.now(tz=timezone.utc).strftime("%Y%m%d_%H%M%S")
+        run_id = f"run_{timestamp}_{uuid.uuid4().hex[:6]}"
+        run_dir = Path(config.report.output_dir) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     _add_file_handler(run_dir / "scan.log")
     log.info("Run directory: %s", run_dir)
@@ -199,33 +325,57 @@ def main() -> None:
 
     results: list = []
     assessment: Assessment | None = None
+    coverage_gaps: list = []
     exit_code = 0
+
+    recorder = RunRecorder.from_config(config, run_id=run_id, run_dir=run_dir, targets=targets)
+    recorder.start(existing=resume_run is not None)
+    skip_pairs = recorder.store.completed_pairs(run_id) if resume_run is not None and recorder.store else set()
 
     # ── Phase: Main scan ──────────────────────────────────────────────────────
     tool_log_dir = run_dir / "tool_logs"
     tools = [cls() for cls in plugin_registry.values()]
-    orchestrator = ScanOrchestrator(config=config, tools=tools, log_dir=tool_log_dir)
+    orchestrator = ScanOrchestrator(
+        config=config,
+        tools=tools,
+        log_dir=tool_log_dir,
+        recorder=recorder,
+        skip_pairs=skip_pairs,
+    )
     try:
         results = orchestrator.run()
     except Exception:
         log.exception("Main scan failed.")
         exit_code = 1
+    coverage_gaps.extend(orchestrator.coverage_gaps)
 
-    # ── Phase: Port routing ───────────────────────────────────────────────────
+    # ── Phase: Port routing (skipped on resume; prior results are loaded) ─────
     try:
-        web_from_ports = extract_web_targets(results, scope=scope, existing=set(targets))
+        web_from_ports = (
+            [] if resume_run is not None else extract_web_targets(results, scope=scope, existing=set(targets))
+        )
         if web_from_ports:
             log.info("Port routing: %d new web target(s) from open ports.", len(web_from_ports))
-            config.scan.targets = targets + web_from_ports
+            targets = targets + web_from_ports
+            config.scan.targets = targets
             from vuln_scanner.tools.enums import TargetType
 
             web_only_tools = [t for t in tools if TargetType.URL in t.applicable_targets or not t.applicable_targets]
             web_config = config.model_copy(deep=True)
             web_config.scan.targets = web_from_ports
-            web_orchestrator = ScanOrchestrator(config=web_config, tools=web_only_tools, log_dir=tool_log_dir)
+            web_orchestrator = ScanOrchestrator(
+                config=web_config, tools=web_only_tools, log_dir=tool_log_dir, recorder=recorder
+            )
             results = list(results) + web_orchestrator.run()
+            coverage_gaps.extend(web_orchestrator.coverage_gaps)
     except Exception:
         log.exception("Port routing scan failed — using main scan results.")
+
+    # ── Phase: Merge prior results on resume ─────────────────────────────────
+    if resume_run is not None and recorder.store is not None:
+        prior = recorder.store.load_results(run_id)
+        results = prior + list(results)
+        log.info("Resume: loaded %d completed tool result(s) from the store.", len(prior))
 
     # ── Phase: Assessment assembly ────────────────────────────────────────────
     try:
@@ -235,6 +385,8 @@ def main() -> None:
             chain_edges=orchestrator.chain_edges,
             assets_by_type=orchestrator.assets_by_type,
             waves_run=orchestrator.waves_run,
+            coverage_gaps=coverage_gaps,
+            targets=targets,
         )
     except Exception:
         log.exception("Assessment assembly failed.")
@@ -336,6 +488,14 @@ def main() -> None:
         except Exception:
             log.exception("Agent phase failed — continuing without agent results.")
 
+    # ── Phase: Persist final findings (post-LLM/PoC/agent enrichment) ─────────
+    if assessment is not None and recorder.store is not None:
+        from vuln_scanner.model import Waiver
+
+        assessment.waivers = [Waiver(**row) for row in recorder.store.list_waivers()]
+    if assessment is not None:
+        recorder.record_assessment(assessment)
+
     # ── Phase: Report writing ─────────────────────────────────────────────────
     # If assembly failed but we have raw results, build a minimal partial report.
     if assessment is None and results:
@@ -352,6 +512,7 @@ def main() -> None:
         except Exception:
             log.exception("Could not build partial assessment — no report written.")
 
+    report_paths: list[Path] = []
     if assessment is not None:
         for fmt in config.report.formats:
             ext = _REPORT_EXT.get(fmt, fmt.value)
@@ -359,16 +520,32 @@ def main() -> None:
             try:
                 reporter = get_reporter(fmt, min_severity=config.report.min_severity)
                 written = reporter.generate(assessment, output_path)
+                report_paths.append(written)
                 log.info("Report written: %s", written)
             except Exception:
                 log.exception("Report generation failed for format '%s'.", fmt.value)
                 exit_code = 1
+
+        from vuln_scanner.reports.provenance import write_manifest
+
+        artifacts = recorder.store.list_artifacts(run_id) if recorder.store is not None else []
+        manifest = write_manifest(
+            run_dir / "manifest.json",
+            run_id=run_id,
+            config=config,
+            report_paths=report_paths,
+            artifacts=artifacts,
+        )
+        log.info("Run manifest written: %s", manifest)
 
     # ── DefectDojo push ───────────────────────────────────────────────────────
     try:
         DefectDojoClient(config.defectdojo).push(results)
     except Exception:
         log.exception("DefectDojo push failed.")
+
+    recorder.finish(status="completed" if exit_code == 0 else "failed", exit_code=exit_code)
+    recorder.close()
 
     if exit_code:
         sys.exit(exit_code)

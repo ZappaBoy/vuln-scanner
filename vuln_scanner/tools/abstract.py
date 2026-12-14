@@ -1,7 +1,5 @@
 """AbstractTool ABC and subprocess execution helpers."""
 
-
-
 import logging
 import os
 import signal
@@ -234,12 +232,16 @@ class AbstractTool(ABC, BaseModel):
                     proc.kill()
                 proc.communicate()  # drain pipes so the thread doesn't block
                 log.warning("[%s] timed out after %ds on %s", self.name, scan_input.timeout, target)
+                timed_out_stdout, timed_out_stderr = proc.communicate()
                 return ScanResult(
                     tool=self.name,
                     target=target,
                     duration=float(scan_input.timeout),
                     status=ScanStatus.TIMEOUT,
                     error=f"Tool timed out after {scan_input.timeout}s",
+                    command=list(cmd),
+                    stdout=timed_out_stdout or "",
+                    stderr=timed_out_stderr or "",
                 )
 
             duration = time.monotonic() - start
@@ -265,6 +267,10 @@ class AbstractTool(ABC, BaseModel):
                     status=ScanStatus.FAILED,
                     error=f"Exit code {proc.returncode}: {stderr.strip()[:200]}",
                     raw_output=proc_output,
+                    command=list(cmd),
+                    stdout=stdout,
+                    stderr=stderr,
+                    exit_code=proc.returncode,
                 )
 
             findings = self.parse_output(raw, target)
@@ -276,6 +282,10 @@ class AbstractTool(ABC, BaseModel):
                 duration=duration,
                 status=ScanStatus.SUCCESS,
                 raw_output=proc_output,
+                command=list(cmd),
+                stdout=stdout,
+                stderr=stderr,
+                exit_code=proc.returncode,
             )
 
         except FileNotFoundError:
@@ -287,4 +297,5 @@ class AbstractTool(ABC, BaseModel):
                 duration=0.0,
                 status=ScanStatus.FAILED,
                 error=f"Binary not found: {binary_name}",
+                command=list(cmd),
             )

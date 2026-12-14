@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vuln_scanner.agents import agent_tools
+from vuln_scanner.agents.approval import console_approval
 from vuln_scanner.agents.audit import ActionLog
 from vuln_scanner.agents.deps import AgentDeps
 from vuln_scanner.agents.guards import extract_hosts, is_in_container
@@ -256,6 +257,10 @@ class AgentOrchestrator:
             role=role,
             current_task=current_task,
             can_delegate=can_delegate,
+            approval_mode=agent_cfg.approval_mode or self._cfg.approval_mode,
+            approval_callback=(
+                console_approval if (agent_cfg.approval_mode or self._cfg.approval_mode) == "interactive" else None
+            ),
         )
 
     # ── Orchestration hooks (used by the supervisor) ─────────────────────────
@@ -433,14 +438,33 @@ class AgentOrchestrator:
         )
 
     def _build_model(self):
+        profile = self._llm.effective_profile()
+        provider_name = (profile.provider or "openai").lower()
+
+        if provider_name == "anthropic":
+            try:
+                from pydantic_ai.models.anthropic import AnthropicModel
+                from pydantic_ai.providers.anthropic import AnthropicProvider
+            except ImportError as exc:
+                raise RuntimeError(
+                    "The active LLM profile uses Anthropic; install the optional extra 'pydantic-ai-slim[anthropic]'."
+                ) from exc
+            return AnthropicModel(
+                profile.model or self._llm.model,
+                provider=AnthropicProvider(api_key=profile.api_key or self._llm.api_key),
+            )
+
         from pydantic_ai.models.openai import OpenAIChatModel
         from pydantic_ai.providers.openai import OpenAIProvider
 
-        provider_kwargs: dict[str, Any] = {"api_key": self._llm.api_key or "sk-placeholder"}
-        if self._llm.base_url:
-            provider_kwargs["base_url"] = self._llm.base_url
+        provider_kwargs: dict[str, Any] = {"api_key": profile.api_key or self._llm.api_key or "sk-placeholder"}
+        base_url = profile.base_url or (self._llm.base_url if profile.name == "default" else "")
+        if provider_name == "ollama" and not base_url:
+            base_url = "http://localhost:11434/v1"
+        if base_url:
+            provider_kwargs["base_url"] = base_url
         provider = OpenAIProvider(**provider_kwargs)
-        return OpenAIChatModel(self._llm.model, provider=provider)
+        return OpenAIChatModel(profile.model or self._llm.model, provider=provider)
 
     # ── Prompts ──────────────────────────────────────────────────────────────
 

@@ -39,11 +39,25 @@ class PocConfig(BaseModel):
     assets_dir: str = ""  # empty = auto (<report>_assets/poc/)
 
 
+class LLMProfile(BaseModel):
+    """One provider endpoint in an ordered failover chain."""
+
+    name: str = "default"
+    provider: str = "openai"  # openai | openai-compatible | anthropic | ollama
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
 class LLMConfig(BaseModel):
-    """Full OpenAI-compatible LLM configuration."""
+    """Full LLM configuration with optional provider profiles."""
 
     # Connection
-    enabled: bool | str = "auto"  # True, False, or "auto" (on iff api_key is set)
+    enabled: bool | str = "auto"  # True, False, or "auto" (on iff any profile has a key)
+    profiles: list[LLMProfile] = Field(default_factory=list)
+    active_profile: str = ""
+    failover: bool = True
     base_url: str = ""  # override for non-OpenAI endpoints (Ollama, vLLM, etc.)
     api_key: str = ""
     model: str = ""  # REQUIRED when LLM is active — validated at runtime
@@ -90,6 +104,22 @@ class LLMConfig(BaseModel):
     # PoC mechanics
     poc: PocConfig = Field(default_factory=PocConfig)
 
+    def effective_profile(self) -> LLMProfile:
+        """Return the selected profile, or synthesize one from the flat fields."""
+        if self.profiles:
+            if self.active_profile:
+                for profile in self.profiles:
+                    if profile.name == self.active_profile:
+                        return profile
+            return self.profiles[0]
+        return LLMProfile(
+            name="default",
+            provider="openai",
+            base_url=self.base_url,
+            api_key=self.api_key,
+            model=self.model,
+        )
+
     @property
     def is_active(self) -> bool:
         """True when LLM should actually run."""
@@ -98,15 +128,17 @@ class LLMConfig(BaseModel):
         if self.enabled is False:
             return False
         # "auto"
-        return bool(self.api_key)
+        return bool(self.api_key or any(profile.api_key for profile in self.profiles))
 
     def validate_active(self) -> None:
         """Raise ValueError if LLM is active but misconfigured."""
         if not self.is_active:
             return
-        if not self.model:
+        profile = self.effective_profile()
+        if not profile.model:
             raise ValueError(
-                "LLM is active but 'llm.model' is not set. Set VS_LLM_MODEL or [llm] model = \"...\" in config."
+                "LLM is active but llm.model is not set. Set VS_LLM_MODEL, [llm] model, "
+                "or a model on the active profile."
             )
 
     def in_scope(self, tool_name: str, category: str) -> bool:

@@ -149,6 +149,48 @@ class HTMLReporter(AbstractReporter):
 </div>
 """)
 
+        # Coverage
+        coverage = assessment.coverage
+        if coverage.in_scope_targets:
+            parts.append('<div class="section"><h2>Coverage</h2>')
+            parts.append(
+                "<table><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>"
+                f"<tr><td>In-scope targets</td><td>{coverage.in_scope_targets}</td></tr>"
+                f"<tr><td>Tested targets</td><td>{coverage.tested_targets}</td></tr>"
+                f"<tr><td>Untested targets</td><td>{coverage.untested_assets}</td></tr>"
+                f"<tr><td>Tools run</td><td>{coverage.tools_run}</td></tr>"
+                f"<tr><td>Tools failed</td><td>{coverage.tools_failed}</td></tr>"
+                f"<tr><td>Tools skipped by target type</td><td>{coverage.tools_skipped}</td></tr>"
+                "</tbody></table>"
+            )
+            if coverage.gaps:
+                parts.append(
+                    "<h3>Coverage gaps</h3><table><thead><tr>"
+                    "<th>Reason</th><th>Tool</th><th>Target</th><th>Detail</th>"
+                    "</tr></thead><tbody>"
+                )
+                for gap in coverage.gaps:
+                    parts.append(
+                        f"<tr><td>{_e(gap.reason.value)}</td><td>{_e(gap.tool or '—')}</td>"
+                        f"<td>{_e(gap.target)}</td><td>{_e(gap.detail or '—')}</td></tr>"
+                    )
+                parts.append("</tbody></table>")
+            parts.append("</div>")
+
+        if assessment.waivers:
+            parts.append('<div class="section"><h2>Waivers</h2>')
+            parts.append(
+                "<table><thead><tr><th>Status</th><th>Fingerprint</th><th>Owner</th>"
+                "<th>Expires</th><th>Note</th></tr></thead><tbody>"
+            )
+            for waiver in assessment.waivers:
+                parts.append(
+                    f"<tr><td>{_e(waiver.status)}</td><td>{_e(waiver.fingerprint[:12])}</td>"
+                    f"<td>{_e(waiver.owner or '—')}</td><td>{_e(waiver.expires_at or '—')}</td>"
+                    f"<td>{_e(waiver.note or '—')}</td></tr>"
+                )
+            parts.append("</tbody></table></div>")
+
         # Clusters
         if assessment.clusters:
             parts.append('<div class="section"><h2>Vulnerability Clusters</h2>')
@@ -238,13 +280,17 @@ class HTMLReporter(AbstractReporter):
         if assessment.chain_edges or assessment.stats.assets_by_type:
             parts.append('<div class="section"><h2>Discovery Chain</h2>')
             if assessment.stats.assets_by_type:
-                parts.append("<h3>Assets Discovered</h3><table><thead><tr><th>Asset Type</th><th>Count</th></tr></thead><tbody>")
+                parts.append(
+                    "<h3>Assets Discovered</h3><table><thead><tr><th>Asset Type</th><th>Count</th></tr></thead><tbody>"
+                )
                 for atype, count in sorted(assessment.stats.assets_by_type.items(), key=lambda x: -x[1]):
                     parts.append(f"<tr><td><code>{_e(atype)}</code></td><td>{count}</td></tr>")
                 parts.append("</tbody></table>")
             if assessment.chain_edges:
                 parts.append("<h3>Chain Edges</h3>")
-                parts.append("<table><thead><tr><th>Wave</th><th>Source Tool</th><th>Asset Type</th><th>Asset Value</th><th>Triggered Tool</th></tr></thead><tbody>")
+                parts.append(
+                    "<table><thead><tr><th>Wave</th><th>Source Tool</th><th>Asset Type</th><th>Asset Value</th><th>Triggered Tool</th></tr></thead><tbody>"
+                )
                 for edge in assessment.chain_edges:
                     val = edge.asset_value
                     if len(val) > 80:

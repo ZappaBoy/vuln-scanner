@@ -16,6 +16,7 @@ from vuln_scanner.agents.deps import AgentDeps, ContainerGateError, ScopeViolati
 from vuln_scanner.agents.guards import denylist_check
 from vuln_scanner.agents.models import AgentFinding, AgentKind, AgentNote, AgentPoc, CodeLanguage
 from vuln_scanner.agents.sandbox import run_code_sandboxed
+from vuln_scanner.agents.untrusted import frame_untrusted
 
 log = logging.getLogger(__name__)
 
@@ -121,6 +122,9 @@ def run_tool(deps: AgentDeps, tool_name: str, args: list[str], target: str = "")
     except ScopeViolation as exc:
         return {"error": str(exc)}
 
+    if not deps.request_approval("run_tool", f"{tool_name} {' '.join(args)}".strip(), target):
+        return {"error": "Denied by approval gate."}
+
     tool = cls()
     timeout = _remaining_timeout(deps, _DEFAULT_EXEC_TIMEOUT)
     result = tool.exec(args, timeout=timeout, target=target or None)
@@ -138,8 +142,8 @@ def run_tool(deps: AgentDeps, tool_name: str, args: list[str], target: str = "")
         "tool": tool_name,
         "exit_code": result.exit_code,
         "timed_out": result.timed_out,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
+        "stdout": frame_untrusted(result.stdout, label="run_tool stdout"),
+        "stderr": frame_untrusted(result.stderr, label="run_tool stderr"),
         "error": result.error,
     }
 
@@ -173,6 +177,9 @@ def run_code(deps: AgentDeps, language: str, code: str) -> dict:
             "note": "Recorded as dry-run exploit-plan step (live exploitation not authorized).",
         }
 
+    if not deps.request_approval("run_code", f"{language}: {code[:500]}"):
+        return {"executed": False, "error": "Denied by approval gate."}
+
     result = run_code_sandboxed(
         language,
         code,
@@ -196,8 +203,8 @@ def run_code(deps: AgentDeps, language: str, code: str) -> dict:
         "executed": True,
         "exit_code": result.exit_code,
         "timed_out": result.timed_out,
-        "stdout": result.stdout,
-        "stderr": result.stderr,
+        "stdout": frame_untrusted(result.stdout, label="run_code stdout"),
+        "stderr": frame_untrusted(result.stderr, label="run_code stderr"),
     }
 
 
@@ -285,6 +292,9 @@ def http_request(
             "request": step,
         }
 
+    if not deps.request_approval("http_request", f"{method} {url}", url):
+        return {"error": "Denied by approval gate."}
+
     import requests
     from urllib3.exceptions import InsecureRequestWarning
 
@@ -340,6 +350,7 @@ def http_request(
         "truncated": truncated,
         "request": _format_request(method, url, request_headers, body),
         "response": _format_response(status_code, reason, response_headers, body_text, truncated),
+        "untrusted_body": frame_untrusted(body_text, label="http_request body"),
     }
 
 
@@ -475,9 +486,7 @@ def recall(deps: AgentDeps, tag: str = "") -> str:
         scope = f" tagged [{tag}]" if tag else ""
         return f"No notes recorded{scope} yet."
 
-    lines = [
-        f"#{entry.seq}" + (f" [{entry.tag}]" if entry.tag else "") + f": {entry.text}" for entry in entries
-    ]
+    lines = [f"#{entry.seq}" + (f" [{entry.tag}]" if entry.tag else "") + f": {entry.text}" for entry in entries]
     return "\n".join(lines)
 
 

@@ -186,6 +186,7 @@ class AgentFinding(BaseModel):
             exploitability=self.impact,
             cvss_vector=self.cvss_vector,
             cvss_score=self.cvss_score,
+            verified=self.verified,
             raw={"agent": agent_name, "verified": self.verified, "oob_evidence": self.oob_evidence},
         )
 
@@ -284,15 +285,26 @@ class ActionRecord(BaseModel):
 # ── Configuration ────────────────────────────────────────────────────────────
 
 
+class ApprovalDecision(str, Enum):
+    ALLOW = "allow"
+    DENY = "deny"
+
+
+class ApprovalRequest(BaseModel):
+    """One live action presented to the operator before it runs."""
+
+    action: str
+    detail: str
+    target: str = ""
+
+
 class AgentConfig(BaseModel):
     """Per-agent configuration.  Connection/sampling fall back to ``LLMConfig``."""
 
     name: str = Field(description="Unique agent name.")
     kind: AgentKind = Field(description="Agent profile to run.")
     enabled: bool = Field(True, description="Whether the agent participates in a run.")
-    system_prompt: str = Field(
-        "", description="Prompt override; empty falls back to the kind's built-in default."
-    )
+    system_prompt: str = Field("", description="Prompt override; empty falls back to the kind's built-in default.")
     model: str = Field("", description="Model override; empty inherits from LLMConfig.")
     temperature: float | None = Field(None, description="Sampling temperature override.")
     top_p: float | None = Field(None, description="Nucleus-sampling override.")
@@ -305,10 +317,12 @@ class AgentConfig(BaseModel):
     )
     allowed_tools: list[str] = Field(default_factory=list, description="Permitted tool names (empty = all).")
     denied_tools: list[str] = Field(default_factory=list, description="Explicitly denied tool names.")
-    allow_exploitation: bool = Field(
-        False, description="Permit live exploitation (needs container + active mode)."
-    )
+    allow_exploitation: bool = Field(False, description="Permit live exploitation (needs container + active mode).")
     require_approval: bool = Field(False, description="Write the exploit plan and stop even if allowed.")
+    approval_mode: str = Field(
+        "",
+        description="auto|interactive|plan_only; empty inherits [agents].approval_mode.",
+    )
 
 
 class SubmissionConfig(BaseModel):
@@ -331,9 +345,7 @@ class OrchestrationConfig(BaseModel):
     """
 
     enabled: bool = Field(False, description="Run the lead-plus-specialists team instead of the flat list.")
-    max_concurrent: int = Field(
-        3, description="Max specialists running at once; never two on the same host."
-    )
+    max_concurrent: int = Field(3, description="Max specialists running at once; never two on the same host.")
     max_rounds: int = Field(3, description="Plan→execute rounds; each round the lead may post follow-ups.")
     max_agent_runs: int = Field(20, description="Hard ceiling on total specialist runs across all rounds.")
     max_tasks: int = Field(100, description="Task-queue cap on total tasks posted (see tasks.TaskQueue).")
@@ -354,11 +366,12 @@ class AgentsConfig(BaseModel):
     scope_enforcement: bool = Field(
         True, description="Hard scope guard on every host an agent touches; cannot be silently disabled."
     )
+    approval_mode: str = Field(
+        "auto", description="auto (no prompt) or interactive (approve each live tool/code/HTTP action)."
+    )
     agents: list[AgentConfig] = Field(default_factory=list, description="Configured agents.")
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig, description="Sandbox resource limits.")
-    submission: SubmissionConfig = Field(
-        default_factory=SubmissionConfig, description="Submission rendering config."
-    )
+    submission: SubmissionConfig = Field(default_factory=SubmissionConfig, description="Submission rendering config.")
     orchestration: OrchestrationConfig = Field(
         default_factory=OrchestrationConfig, description="Multi-agent orchestration config."
     )

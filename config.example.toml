@@ -166,6 +166,27 @@ enabled = "auto"      # "auto" = on when api_key present; true/false to force
 # stop              = ["\n###"]
 
 # ── Non-standard / gateway-specific params (e.g. top_k via extra_body) ───────
+# Optional ordered provider profiles.  When set, [llm] flat connection fields are
+# the fallback for the implicit "default" profile.  Select one with
+# --llm-profile NAME or VS_LLM_PROFILE; failover tries the rest in order.
+# [[llm.profiles]]
+# name      = "primary"
+# provider  = "openai"            # openai | openai-compatible | anthropic | ollama
+# model     = "gpt-4o"
+# api_key   = ""
+# base_url  = ""
+# [llm.profiles.params]
+# temperature = 0.2
+#
+# [[llm.profiles]]
+# name      = "backup"
+# provider  = "anthropic"
+# model     = "claude-3-5-sonnet-latest"
+# api_key   = ""
+#
+# active_profile = "primary"
+# failover       = true
+
 # Many OpenAI-compatible servers (Ollama, vLLM) expose top_k only via extra_body.
 # [llm.extra_body]
 # top_k = 40
@@ -259,6 +280,7 @@ open_port = 300
 [agents]
 enabled           = true              # master switch
 scope_enforcement = true               # validate every host an agent touches
+approval_mode     = "auto"            # "interactive" prompts before live tool/code/HTTP actions
 
 [agents.sandbox]                        # POSIX rlimits for run_code
 cpu_seconds  = 30
@@ -307,3 +329,24 @@ timeout            = 900
 max_tool_calls     = 60
 allow_exploitation = false              # true + active/aggressive mode → live exec
 require_approval   = true              # true → always emit plan, never fire
+
+# ── Per-host noise governor (optional) ───────────────────────────────────────
+# Paces tool launches per host: token bucket, burst, in-flight cap, jitter and
+# exponential backoff after a tool output contains 429/503.
+[scan.throttle]
+enabled = false
+# requests_per_second = 5     # falls back to scan.rate_limit
+burst               = 1
+max_in_flight_per_host = 0    # 0 = unlimited
+jitter_ms           = 0
+backoff_seconds     = 5.0
+max_backoff_seconds = 60.0
+
+# ── Run store / execution evidence ───────────────────────────────────────────
+# Every scan persists runs, tool executions (redacted argv, stdout/stderr paths,
+# exit code, SHA-256) and deduplicated findings to SQLite.  Artifacts stay under
+# <run_dir>/artifacts/ with 0600/0700 permissions.  Disable with --no-store.
+[store]
+enabled        = true
+path           = "./reports/vuln-scanner.db"
+keep_artifacts = true

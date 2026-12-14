@@ -163,6 +163,16 @@ class ReconConfig(BaseModel):
     scope_validate: bool = True
 
 
+class NotificationConfig(BaseModel):
+    """Optional webhook/Slack delivery for completed runs."""
+
+    enabled: bool = False
+    webhook_url: str = ""
+    slack_webhook_url: str = ""
+    min_severity: str = "high"
+    timeout: float = 10.0
+
+
 class StoreConfig(BaseModel):
     """Local run/evidence store.
 
@@ -311,6 +321,7 @@ class AppConfig(BaseModel):
     chaining: ChainingConfig = Field(default_factory=ChainingConfig)
     agents: AppAgentsConfig = Field(default_factory=AppAgentsConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    notifications: NotificationConfig = Field(default_factory=NotificationConfig)
 
     def build_llm_config(self) -> "LLMConfig":
         """Convert AppLLMConfig → typed LLMConfig (lazy, avoids circular imports)."""

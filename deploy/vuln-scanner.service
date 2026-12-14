@@ -1,0 +1,10 @@
+[Unit]
+Description=vuln-scanner scheduled assessment
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=vulnscan
+WorkingDirectory=/opt/vuln-scanner
+EnvironmentFile=-/etc/vuln-scanner.env
+ExecStart=/opt/vuln-scanner/.venv/bin/vuln-scanner --formats json markdown sarif --db /var/lib/vuln-scanner/runs.db --output-dir /var/lib/vuln-scanner/reports

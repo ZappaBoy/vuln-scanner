@@ -97,6 +97,11 @@ class _EnvSettings(BaseSettings):
     agents_enabled: str | None = None
     agents_scope_enforcement: str | None = None
     agents_approval_mode: str | None = None
+    # Notifications (VS_NOTIFY_*)
+    notify_enabled: str | None = None
+    notify_webhook_url: str | None = None
+    notify_slack_webhook_url: str | None = None
+    notify_min_severity: str | None = None
     # Store (VS_STORE_*)
     store_enabled: str | None = None
     store_path: str | None = None
@@ -323,6 +328,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--list-runs", action="store_true", help="List stored runs and exit.")
     parser.add_argument("--serve", action="store_true", help="Serve the read-only HTTP API and exit.")
+    parser.add_argument("--notify-webhook", metavar="URL", help="POST a run summary here.")
+    parser.add_argument("--notify-slack", metavar="URL", help="POST a Slack summary here.")
+    parser.add_argument("--no-notify", action="store_true", help="Disable notifications.")
     parser.add_argument("--host", default="127.0.0.1", help="API bind address (default: loopback).")
     parser.add_argument("--port", type=int, default=8787, help="API port.")
     parser.add_argument(
@@ -419,6 +427,7 @@ def load_config(args: Namespace) -> AppConfig:
     data.setdefault("recon", {})
     data.setdefault("agents", {})
     data.setdefault("store", {})
+    data.setdefault("notifications", {})
     data.setdefault("scan", {}).setdefault("throttle", {})
 
     # [scan.auth] in TOML nests under scan for readability, but AppConfig.auth
@@ -602,6 +611,17 @@ def load_config(args: Namespace) -> AppConfig:
     if getattr(args, "interactive", False):
         data["agents"]["approval_mode"] = "interactive"
 
+    # Notification env layer
+    _notify_enabled = _parse_bool_env(env.notify_enabled)
+    if _notify_enabled is not None:
+        data["notifications"]["enabled"] = _notify_enabled
+    if env.notify_webhook_url is not None:
+        data["notifications"]["webhook_url"] = env.notify_webhook_url
+    if env.notify_slack_webhook_url is not None:
+        data["notifications"]["slack_webhook_url"] = env.notify_slack_webhook_url
+    if env.notify_min_severity is not None:
+        data["notifications"]["min_severity"] = env.notify_min_severity
+
     # Noise governor env layer
     throttle = data["scan"]["throttle"]
     _throttle_enabled = _parse_bool_env(env.throttle_enabled)
@@ -677,6 +697,14 @@ def load_config(args: Namespace) -> AppConfig:
         data["store"]["path"] = args.db
     if getattr(args, "no_store", False):
         data["store"]["enabled"] = False
+    if getattr(args, "notify_webhook", None):
+        data["notifications"]["enabled"] = True
+        data["notifications"]["webhook_url"] = args.notify_webhook
+    if getattr(args, "notify_slack", None):
+        data["notifications"]["enabled"] = True
+        data["notifications"]["slack_webhook_url"] = args.notify_slack
+    if getattr(args, "no_notify", False):
+        data["notifications"]["enabled"] = False
     if getattr(args, "no_llm", False):
         data["llm"]["enabled"] = False
     if getattr(args, "llm_model", None):

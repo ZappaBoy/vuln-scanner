@@ -322,6 +322,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Resume an incomplete stored run (default: latest incomplete).",
     )
     parser.add_argument("--list-runs", action="store_true", help="List stored runs and exit.")
+    parser.add_argument("--serve", action="store_true", help="Serve the read-only HTTP API and exit.")
+    parser.add_argument("--host", default="127.0.0.1", help="API bind address (default: loopback).")
+    parser.add_argument("--port", type=int, default=8787, help="API port.")
     parser.add_argument(
         "--waive",
         type=int,

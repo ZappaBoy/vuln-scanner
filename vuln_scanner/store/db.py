@@ -223,6 +223,11 @@ class Store:
             )
             self._conn.commit()
 
+    def list_runs(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM runs ORDER BY started_at DESC").fetchall()
+        return [dict(row) for row in rows]
+
     def latest_incomplete(self) -> dict[str, Any] | None:
         with self._lock:
             row = self._conn.execute(

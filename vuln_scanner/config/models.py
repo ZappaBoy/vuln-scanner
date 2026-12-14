@@ -288,6 +288,8 @@ class AppAgentsConfig(BaseModel):
     sandbox: dict[str, Any] = Field(default_factory=dict)
     submission: dict[str, Any] = Field(default_factory=dict)
     orchestration: dict[str, Any] = Field(default_factory=dict)
+    mcp_enabled: bool = False
+    mcp_servers: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class AppConfig(BaseModel):

@@ -103,6 +103,9 @@ class AgentOrchestrator:
                 return []
 
         if orchestrated:
+            if self._cfg.orchestration.mode == "planner_worker":
+                log.info("Agent phase: planner/worker (deterministic planner).")
+                return asyncio.run(self._run_planner(assessment))
             from vuln_scanner.agents.supervisor import Supervisor
 
             log.info("Agent phase: orchestrated (lead + specialists).")
@@ -156,6 +159,58 @@ class AgentOrchestrator:
                         summary=f"Agent crashed: {exc}",
                     )
                 )
+        return reports
+
+    async def _run_planner(self, assessment: "Assessment") -> list[AgentReport]:
+        from vuln_scanner.agents.planner import Planner
+        from vuln_scanner.agents.roles import get_role
+        from vuln_scanner.agents.tasks import TaskQueue
+
+        intents = Planner(max_intents=self._cfg.orchestration.max_intents_per_round).plan(assessment)
+        if not intents:
+            log.info("Planner found no further intents.")
+            return []
+        blackboard = self.new_blackboard()
+        queue = TaskQueue(
+            max_tasks=self._cfg.orchestration.max_tasks,
+            max_depth=self._cfg.orchestration.max_depth,
+        )
+        reports: list[AgentReport] = []
+        for intent in intents:
+            if not self._ledger.can_start():
+                break
+            role = get_role(intent.role)
+            if role is None:
+                log.warning("Planner intent %s targets unknown role '%s'.", intent.id, intent.role)
+                continue
+            task = queue.post(
+                intent.role,
+                intent.objective,
+                target=intent.target,
+                created_by="planner",
+            )
+            if task is None:
+                continue
+            prompt = (
+                f"Planner intent {intent.id}\nObjective: {intent.objective}\n"
+                f"Target: {intent.target or '(see objective)'}\nRationale: {intent.rationale}"
+            )
+            try:
+                report = await self.run_role_agent(
+                    role,
+                    prompt,
+                    blackboard=blackboard,
+                    task_queue=queue,
+                    current_task=task,
+                    label=f"{intent.role}-{intent.id}",
+                )
+            except Exception as exc:  # one failed intent must not sink the loop
+                log.exception("Planner intent %s failed: %s", intent.id, exc)
+                queue.fail(task.id, str(exc))
+                continue
+            self._ledger.record(report.tokens_used, 1)
+            queue.complete(task.id, report.summary)
+            reports.append(report)
         return reports
 
     @property

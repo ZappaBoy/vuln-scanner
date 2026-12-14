@@ -27,6 +27,7 @@ from vuln_scanner.agents.models import (
     AgentStatus,
 )
 from vuln_scanner.agents.prompts import system_prompt_for
+from vuln_scanner.egress import EgressPolicy
 from vuln_scanner.scope import ScopeValidator
 from vuln_scanner.tools.enums import ScanMode
 
@@ -329,6 +330,7 @@ class AgentOrchestrator:
             role=role,
             current_task=current_task,
             can_delegate=can_delegate,
+            egress_policy=EgressPolicy(self._cfg.egress),
             approval_mode=agent_cfg.approval_mode or self._cfg.approval_mode,
             approval_callback=(
                 console_approval if (agent_cfg.approval_mode or self._cfg.approval_mode) == "interactive" else None

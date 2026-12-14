@@ -304,6 +304,7 @@ class AppAgentsConfig(BaseModel):
     orchestration: dict[str, Any] = Field(default_factory=dict)
     mcp_enabled: bool = False
     mcp_servers: list[dict[str, Any]] = Field(default_factory=list)
+    egress: dict[str, Any] = Field(default_factory=dict)
 
 
 class AppConfig(BaseModel):

@@ -285,6 +285,14 @@ scope_enforcement = true               # validate every host an agent touches
 approval_mode     = "auto"            # "interactive" prompts before live tool/code/HTTP actions
 mcp_enabled       = false              # expose external MCP servers to agents
 
+# Agent-layer egress policy (defence in depth; not a network proxy).
+[agents.egress]
+enabled = false
+# allow_hosts = ["*.lab.test"]
+# deny_hosts  = ["metadata.internal"]
+# allow_cidrs = ["10.0.0.0/8"]
+# deny_cidrs  = ["169.254.169.254/32"]
+
 # [[agents.mcp_servers]]
 # name = "files"
 # transport = "stdio"

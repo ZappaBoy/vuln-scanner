@@ -14,6 +14,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field
 
 from vuln_scanner.agents.scrub import scrub_text
+from vuln_scanner.egress import EgressConfig
 from vuln_scanner.tools.enums import Confidence, Severity
 from vuln_scanner.tools.models import Finding
 
@@ -394,6 +395,7 @@ class AgentsConfig(BaseModel):
         default_factory=OrchestrationConfig, description="Multi-agent orchestration config."
     )
     mcp_enabled: bool = Field(False, description="Expose configured MCP servers as agent tools.")
+    egress: EgressConfig = Field(default_factory=EgressConfig, description="Agent-layer host egress policy.")
     mcp_servers: list[MCPServerConfig] = Field(default_factory=list, description="External MCP servers.")
 
     def active_agents(self) -> list[AgentConfig]:

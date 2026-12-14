@@ -6,7 +6,7 @@ import hashlib
 import threading
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class IntentStatus(str, Enum):

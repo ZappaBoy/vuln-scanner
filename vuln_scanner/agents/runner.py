@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from vuln_scanner.agents import agent_tools
 from vuln_scanner.agents.approval import console_approval
 from vuln_scanner.agents.audit import ActionLog
+from vuln_scanner.agents.budgets import UsageLedger
 from vuln_scanner.agents.deps import AgentDeps
 from vuln_scanner.agents.guards import extract_hosts, is_in_container
 from vuln_scanner.agents.models import (
@@ -65,6 +66,12 @@ class AgentOrchestrator:
         self._oob_server = oob_server
         self._oob_token = oob_token
         self._model = model
+        orchestration = self._cfg.orchestration
+        self._ledger = UsageLedger(
+            task_budget_tokens=orchestration.task_budget_tokens,
+            task_budget_turns=orchestration.task_budget_turns,
+            wrap_up_fraction=orchestration.wrap_up_fraction,
+        )
 
     # ── Entry point ──────────────────────────────────────────────────────────
 
@@ -108,6 +115,9 @@ class AgentOrchestrator:
         reports: list[AgentReport] = []
         total = len(active)
         for i, agent_cfg in enumerate(active, 1):  # strictly sequential
+            if not self._ledger.can_start():
+                log.warning("Task budget exhausted — skipping remaining agent(s).")
+                break
             log.info(
                 "▶ Agent %d/%d: %s [%s] (timeout %ds, max %d tool calls)…",
                 i,
@@ -132,6 +142,9 @@ class AgentOrchestrator:
                 if self._llm.log_responses and report.summary:
                     flat = " ".join(report.summary.split())
                     log.info("  ↳ %s: %s", agent_cfg.name, flat if len(flat) <= 200 else flat[:199] + "…")
+                self._ledger.record(report.tokens_used, 1)
+                if self._ledger.near_limit:
+                    log.warning("Task token budget is near its limit — wrapping up.")
                 reports.append(report)
             except Exception as exc:
                 log.exception("Agent '%s' crashed: %s", agent_cfg.name, exc)
@@ -144,6 +157,10 @@ class AgentOrchestrator:
                     )
                 )
         return reports
+
+    @property
+    def usage_ledger(self) -> UsageLedger:
+        return self._ledger
 
     # ── Single agent ─────────────────────────────────────────────────────────
 
@@ -278,8 +295,12 @@ class AgentOrchestrator:
             kind=role.kind,
             system_prompt=role.system_prompt,
             timeout=orchestration.agent_timeout,
-            max_tool_calls=orchestration.max_tool_calls,
-            token_budget=orchestration.token_budget,
+            token_budget=orchestration.intent_budget_tokens or orchestration.token_budget,
+            max_tool_calls=(
+                min(orchestration.max_tool_calls, orchestration.intent_budget_turns)
+                if orchestration.intent_budget_turns
+                else orchestration.max_tool_calls
+            ),
         )
 
     async def run_role_agent(

@@ -309,6 +309,12 @@ max_depth      = 3                      # delegation recursion cap
 agent_timeout  = 600                    # per-role-agent wall-clock seconds
 max_tool_calls = 40
 # token_budget = 500000
+# Whole-task ceilings: stop starting workers and force a wrap-up near the limit.
+task_budget_tokens = 0
+task_budget_turns  = 0
+intent_budget_tokens = 0
+intent_budget_turns  = 0
+wrap_up_fraction   = 0.9
 lead_role      = "lead"
 # specialists  = ["recon", "web", "network", "cloud", "exploit"]  # empty = all
 

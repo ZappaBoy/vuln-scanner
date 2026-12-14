@@ -353,6 +353,11 @@ class OrchestrationConfig(BaseModel):
     agent_timeout: int = Field(600, description="Per-role-agent wall-clock timeout in seconds.")
     max_tool_calls: int = Field(40, description="Per-role-agent tool-call ceiling.")
     token_budget: int | None = Field(500_000, description="Per-role-agent total-token ceiling (None = unbounded).")
+    task_budget_tokens: int = Field(0, description="Whole-task token ceiling (0 = unbounded).")
+    task_budget_turns: int = Field(0, description="Whole-task turn ceiling (0 = unbounded).")
+    intent_budget_tokens: int = Field(0, description="Per-worker token ceiling (0 = inherit token_budget).")
+    intent_budget_turns: int = Field(0, description="Per-worker turn ceiling (0 = inherit max_tool_calls).")
+    wrap_up_fraction: float = Field(0.9, description="Force a wrap-up once this fraction of the token budget is spent.")
     lead_role: str = Field("lead", description="Role name of the coordinating lead agent.")
     specialists: list[str] = Field(
         default_factory=list, description="Specialist role names to run; empty means all built-in specialists."

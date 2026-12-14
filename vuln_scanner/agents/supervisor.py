@@ -55,7 +55,14 @@ class Supervisor:
         lead_role = get_role(self._cfg.lead_role) or get_role(LEAD_ROLE)
         reports: list[AgentReport] = []
 
+        ledger = self._orchestrator.usage_ledger
         for round_num in range(1, self._cfg.max_rounds + 1):
+            if ledger.near_limit:
+                log.warning("Supervisor: task budget near limit — wrapping up.")
+                break
+            if not ledger.can_start(estimated_tokens=50_000):
+                log.info("Supervisor: remaining budget cannot cover another worker; wrapping up.")
+                break
             if self._runs >= self._cfg.max_agent_runs:
                 log.info("Supervisor: agent-run budget (%d) reached.", self._cfg.max_agent_runs)
                 break
@@ -65,6 +72,7 @@ class Supervisor:
             lead_report = await self._orchestrator.run_role_agent(
                 lead_role, lead_prompt, blackboard=blackboard, task_queue=queue, label=f"lead-r{round_num}"
             )
+            ledger.record(lead_report.tokens_used, 1)
             reports.append(lead_report)
 
             if queue.pending_count() == 0:
@@ -87,7 +95,10 @@ class Supervisor:
 
     async def _drain_pending(self, queue: TaskQueue, blackboard: "EngagementState") -> list[AgentReport]:
         claimed: list[Task] = []
+        ledger = self._orchestrator.usage_ledger
         while self._runs + len(claimed) < self._cfg.max_agent_runs:
+            if not ledger.can_start(estimated_tokens=50_000):
+                break
             task = queue.claim(claimed_by="supervisor")
             if task is None:
                 break
@@ -128,6 +139,7 @@ class Supervisor:
                     log.exception("Specialist '%s' crashed on %s: %s", task.role, task.id, exc)
                     queue.fail(task.id, f"crashed: {exc}")
                     return None
+        self._orchestrator.usage_ledger.record(report.tokens_used, 1)
         queue.complete(task.id, report.summary)
         return report
 
@@ -200,4 +212,9 @@ class Supervisor:
             "anything reusable with share_finding / record_asset / record_credential, "
             "save confirmed bugs with save_bug, and reply with a concise summary.\n\n"
             f"Known assets:\n{asset_lines}"
+            + (
+                "\n\nBudget is near its limit: wrap up now and summarize."
+                if self._orchestrator.usage_ledger.near_limit
+                else ""
+            )
         )

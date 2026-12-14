@@ -18,6 +18,7 @@ class QuarkEngineTool(AbstractTool):
     def build_command(self, target: str, scan_input: ScanInput) -> list[str]:
         # quark -a expects an APK file; if target is a directory, look for *.apk inside
         import os
+
         if os.path.isdir(target):
             apks = [os.path.join(target, f) for f in os.listdir(target) if f.endswith(".apk")]
             apk_path = apks[0] if apks else os.path.join(target, "app.apk")

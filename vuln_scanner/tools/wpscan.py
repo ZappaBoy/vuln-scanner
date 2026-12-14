@@ -31,6 +31,7 @@ class WPScanTool(AbstractTool):
         if asset.type == AssetType.TECH:
             return "wordpress" in asset.meta.get("tech", "").lower()
         return True
+
     verbose_flags: list[str] = ["-v"]
 
     def build_command(self, target: str, scan_input: ScanInput) -> list[str]:

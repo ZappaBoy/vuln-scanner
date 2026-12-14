@@ -1,7 +1,5 @@
 """Professional PDF reporter using ReportLab."""
 
-
-
 from collections import defaultdict
 from pathlib import Path
 

@@ -116,7 +116,9 @@ class RESTlerTool(AbstractTool):
                 dest = os.path.join(workdir, "spec.json")
                 if not _fetch_spec(server_url, dest):
                     return ScanResult(
-                        tool=self.name, target=target, status=ScanStatus.SKIPPED,
+                        tool=self.name,
+                        target=target,
+                        status=ScanStatus.SKIPPED,
                         error="No OpenAPI spec found at common endpoints",
                     )
                 spec_file = dest
@@ -126,14 +128,17 @@ class RESTlerTool(AbstractTool):
                 proc = _run_proc(compile_cmd, workdir, timeout=120)
             except subprocess.TimeoutExpired:
                 return ScanResult(
-                    tool=self.name, target=target,
+                    tool=self.name,
+                    target=target,
                     duration=float(scan_input.timeout),
                     status=ScanStatus.TIMEOUT,
                     error="RESTler compile timed out",
                 )
             if proc.returncode != 0:
                 return ScanResult(
-                    tool=self.name, target=target, status=ScanStatus.FAILED,
+                    tool=self.name,
+                    target=target,
+                    status=ScanStatus.FAILED,
                     error=f"RESTler compile failed: {proc.stderr[:300]}",
                 )
 
@@ -150,11 +155,16 @@ class RESTlerTool(AbstractTool):
 
             fuzz_cmd = [
                 self.binary,
-                "--restler_grammar", grammar,
-                "--custom_mutations", dictionary,
-                "--fuzzing_mode", fuzzing_mode,
-                "--time_budget", time_budget,
-                "--save_results_in_fixed_dirname", "True",
+                "--restler_grammar",
+                grammar,
+                "--custom_mutations",
+                dictionary,
+                "--fuzzing_mode",
+                fuzzing_mode,
+                "--time_budget",
+                time_budget,
+                "--save_results_in_fixed_dirname",
+                "True",
             ]
             if server_url:
                 parsed = urlparse(server_url)
@@ -169,7 +179,8 @@ class RESTlerTool(AbstractTool):
                 proc2 = _run_proc(fuzz_cmd, workdir, timeout=scan_input.timeout)
             except subprocess.TimeoutExpired:
                 return ScanResult(
-                    tool=self.name, target=target,
+                    tool=self.name,
+                    target=target,
                     duration=float(scan_input.timeout),
                     status=ScanStatus.TIMEOUT,
                     error=f"RESTler timed out after {scan_input.timeout}s",
@@ -177,23 +188,27 @@ class RESTlerTool(AbstractTool):
             duration = time.monotonic() - start
 
             import glob
+
             raw_findings = ""
-            for fpath in glob.glob(
-                os.path.join(workdir, "**", "BugBuckets", "*.json"), recursive=True
-            ):
+            for fpath in glob.glob(os.path.join(workdir, "**", "BugBuckets", "*.json"), recursive=True):
                 with open(fpath, encoding="utf-8", errors="replace") as f:
                     raw_findings += f.read() + "\n"
 
             findings = self.parse_output(raw_findings, target)
             return ScanResult(
-                tool=self.name, target=target, findings=findings,
-                duration=duration, status=ScanStatus.SUCCESS,
+                tool=self.name,
+                target=target,
+                findings=findings,
+                duration=duration,
+                status=ScanStatus.SUCCESS,
                 raw_output=proc2.stdout + proc2.stderr,
             )
 
         except FileNotFoundError:
             return ScanResult(
-                tool=self.name, target=target, status=ScanStatus.FAILED,
+                tool=self.name,
+                target=target,
+                status=ScanStatus.FAILED,
                 error=f"Binary not found: {self.binary}",
             )
         finally:

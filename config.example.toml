@@ -120,6 +120,8 @@ exclude = []   # always skip these tools by name
 
 [plugins]
 enabled = true
+manifest_required = false     # require <plugin>.manifest.json with API version + SHA-256
+# allow = ["company_scanner"] # only load these plugin file stems
 # dirs = ["/opt/company-scanners", "~/my-plugins"]
 #
 # Discovery order (later entries override on name collision):

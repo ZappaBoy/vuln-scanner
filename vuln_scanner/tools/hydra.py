@@ -1,7 +1,5 @@
 """Hydra — brute-force login tool (SSH, FTP, HTTP-form, HTTP-get, ...)."""
 
-
-
 import os
 import re
 import tempfile

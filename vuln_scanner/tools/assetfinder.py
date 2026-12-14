@@ -39,5 +39,6 @@ class AssetfinderTool(AbstractTool):
     def extract_assets(self, result: ScanResult) -> list[Asset]:
         return [
             Asset(type=AssetType.SUBDOMAIN, value=f.raw["subdomain"], source=self.name, target=result.target)
-            for f in result.findings if f.raw.get("subdomain")
+            for f in result.findings
+            if f.raw.get("subdomain")
         ]

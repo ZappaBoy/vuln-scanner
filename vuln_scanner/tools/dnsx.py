@@ -71,5 +71,6 @@ class DnsxTool(AbstractTool):
     def extract_assets(self, result: ScanResult) -> list[Asset]:
         return [
             Asset(type=AssetType.SUBDOMAIN, value=f.raw.get("host", ""), source=self.name, target=result.target)
-            for f in result.findings if f.raw.get("host")
+            for f in result.findings
+            if f.raw.get("host")
         ]

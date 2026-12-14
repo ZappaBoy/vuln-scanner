@@ -16,8 +16,10 @@ class AuthConfig(BaseModel):
     cookies: dict[str, str] = Field(default_factory=dict)
     headers: dict[str, str] = Field(default_factory=dict)
     bearer_token: str = ""
+    bearer_token_ref: str = ""
     username: str = ""
     password: str = ""
+    password_ref: str = ""
     login_url: str = ""
     login_data: dict[str, str] = Field(default_factory=dict)
     verify_ssl: bool = True
@@ -35,6 +37,19 @@ class AuthConfig(BaseModel):
         if target in self.targets:
             return self.targets[target]
         return self
+
+    def resolved(self) -> "AuthConfig":
+        """Return a copy with env/file credential refs resolved."""
+        if not self.bearer_token_ref and not self.password_ref:
+            return self
+        from vuln_scanner.config.secrets import resolve_secret
+
+        return self.model_copy(
+            update={
+                "bearer_token": self.bearer_token or resolve_secret(self.bearer_token_ref),
+                "password": self.password or resolve_secret(self.password_ref),
+            }
+        )
 
     @property
     def cookie_string(self) -> str:

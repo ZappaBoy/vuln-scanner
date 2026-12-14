@@ -221,7 +221,6 @@ def _compute_stats(results: list[ScanResult]) -> AssessmentStats:
     return stats
 
 
-
 class Waiver(BaseModel):
     """A cross-run disposition for one fingerprint."""
 

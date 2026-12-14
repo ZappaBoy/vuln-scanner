@@ -128,27 +128,21 @@ def test_container_gate_allows_inside(tmp_path, monkeypatch):
 
 def test_sandbox_refuses_outside_container(monkeypatch):
     monkeypatch.delenv("VS_IN_CONTAINER", raising=False)
-    r = run_code_sandboxed(
-        "python", "print(1)", sandbox=SandboxConfig(), allowed_languages=["python"]
-    )
+    r = run_code_sandboxed("python", "print(1)", sandbox=SandboxConfig(), allowed_languages=["python"])
     assert r.blocked is True
     assert r.block_reason == "not_in_container"
 
 
 def test_sandbox_blocks_disallowed_language(monkeypatch):
     monkeypatch.setenv("VS_IN_CONTAINER", "1")
-    r = run_code_sandboxed(
-        "ruby", "puts 1", sandbox=SandboxConfig(), allowed_languages=["python", "bash"]
-    )
+    r = run_code_sandboxed("ruby", "puts 1", sandbox=SandboxConfig(), allowed_languages=["python", "bash"])
     assert r.blocked is True
     assert "not allowed" in r.block_reason
 
 
 def test_sandbox_blocks_denylisted_code(monkeypatch):
     monkeypatch.setenv("VS_IN_CONTAINER", "1")
-    r = run_code_sandboxed(
-        "bash", "rm -rf / --no-preserve-root", sandbox=SandboxConfig(), allowed_languages=["bash"]
-    )
+    r = run_code_sandboxed("bash", "rm -rf / --no-preserve-root", sandbox=SandboxConfig(), allowed_languages=["bash"])
     assert r.blocked is True
     assert "Denylist" in r.block_reason
 

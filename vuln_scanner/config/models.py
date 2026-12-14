@@ -72,6 +72,8 @@ class PluginsConfig(BaseModel):
     enabled: bool = True
     # Extra directories to scan for plugin .py files (in addition to ./plugins/)
     dirs: list[Path] = Field(default_factory=list)
+    manifest_required: bool = False
+    allow: list[str] = Field(default_factory=list)
 
 
 class NucleiConfig(BaseModel):

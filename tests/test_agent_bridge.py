@@ -71,9 +71,7 @@ def test_bridge_no_agent_findings():
 
 
 def test_refresh_stats_preserves_chaining_fields():
-    assessment = Assessment.from_results(
-        [], agent_reports=[_report()], assets_by_type={"url": 5}, waves_run=3
-    )
+    assessment = Assessment.from_results([], agent_reports=[_report()], assets_by_type={"url": 5}, waves_run=3)
     bridge_into_assessment(assessment)
     assert assessment.stats.assets_by_type == {"url": 5}
     assert assessment.stats.waves_run == 3

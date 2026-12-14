@@ -188,9 +188,7 @@ def test_all_tools_registered_and_dispatch(tmp_path, monkeypatch):
             return ModelResponse(parts=[TextPart("done")])
         if any(getattr(p, "part_kind", "") == "tool-return" for m in messages for p in m.parts):
             return ModelResponse(parts=[ToolCallPart(tool_name="recall", args={})])
-        return ModelResponse(
-            parts=[ToolCallPart(tool_name="note", args={"text": "found /admin", "tag": "recon"})]
-        )
+        return ModelResponse(parts=[ToolCallPart(tool_name="note", args={"text": "found /admin", "tag": "recon"})])
 
     agent = AgentConfig(name="hunter", kind=AgentKind.BUG_BOUNTY)
     orch = _orch(tmp_path, [agent], model=FunctionModel(_driver))

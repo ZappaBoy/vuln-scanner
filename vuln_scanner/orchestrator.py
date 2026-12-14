@@ -101,7 +101,7 @@ class ScanOrchestrator:
             timeout=self._config.scan.timeout,
             mode=self._config.scan.mode,
             rate_limit=self._config.scan.rate_limit,
-            auth=self._config.auth.for_target(target),
+            auth=self._config.auth.for_target(target).resolved(),
             proxy=self._config.scan.proxy,
         )
 

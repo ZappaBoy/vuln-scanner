@@ -10,8 +10,10 @@ Each plugin file is imported as a module; all ``AbstractTool`` subclasses found
 in it (concrete, not abstract) are registered into the provided registry dict.
 """
 
+import hashlib
 import importlib.util
 import inspect
+import json
 import logging
 from pathlib import Path
 from types import ModuleType
@@ -24,10 +26,40 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+_PLUGIN_API_VERSION = 1
+
 _BUILTIN_PLUGIN_DIRS: list[Path] = [
     Path("plugins"),
     Path("~/.vuln-scanner/plugins").expanduser(),
 ]
+
+
+def _manifest_path(plugin: Path) -> Path:
+    return plugin.with_suffix(".manifest.json")
+
+
+def _verify_plugin(plugin: Path, config: PluginsConfig) -> bool:
+    """Enforce the optional allowlist and signed manifest before import."""
+    if config.allow and plugin.stem not in config.allow:
+        log.warning("Plugin %s is not in the allowlist; skipping.", plugin)
+        return False
+    if not config.manifest_required:
+        return True
+    manifest_path = _manifest_path(plugin)
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        log.warning("Plugin %s is missing a valid manifest (%s); skipping.", plugin, exc)
+        return False
+    if manifest.get("api_version") != _PLUGIN_API_VERSION:
+        log.warning("Plugin %s has unsupported API version; skipping.", plugin)
+        return False
+    expected = manifest.get("sha256", "")
+    actual = hashlib.sha256(plugin.read_bytes()).hexdigest()
+    if expected != actual:
+        log.warning("Plugin %s failed its SHA-256 manifest check; skipping.", plugin)
+        return False
+    return True
 
 
 def _load_module(path: Path) -> ModuleType | None:
@@ -81,6 +113,8 @@ def load_plugins(
             continue
         for py_file in sorted(directory.glob("*.py")):
             if py_file.name.startswith("_"):
+                continue
+            if not _verify_plugin(py_file, config):
                 continue
             mod = _load_module(py_file)
             if mod is None:

@@ -49,6 +49,7 @@ class SMBMapTool(AbstractTool):
 
     def run(self, target: str, scan_input: ScanInput) -> ScanResult:
         from vuln_scanner.tools.abstract import _parse_open_port
+
         h, p = _parse_open_port(target)
         if p and p not in _SMB_PORTS:
             return ScanResult(tool=self.name, target=target, duration=0.0, status=ScanStatus.SKIPPED)
@@ -77,7 +78,11 @@ class SMBMapTool(AbstractTool):
             )
         except FileNotFoundError:
             return ScanResult(
-                tool=self.name, target=target, duration=0.0, status=ScanStatus.FAILED, error=f"Binary not found: {self.binary}"
+                tool=self.name,
+                target=target,
+                duration=0.0,
+                status=ScanStatus.FAILED,
+                error=f"Binary not found: {self.binary}",
             )
         except subprocess.TimeoutExpired:
             return ScanResult(

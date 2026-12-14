@@ -96,11 +96,13 @@ class HttpxTool(AbstractTool):
                 assets.append(Asset(type=AssetType.URL, value=url, source=self.name, target=result.target))
             for tech in f.raw.get("tech", []):
                 if tech and url:
-                    assets.append(Asset(
-                        type=AssetType.TECH,
-                        value=url,
-                        source=self.name,
-                        target=result.target,
-                        meta={"tech": tech.lower()},
-                    ))
+                    assets.append(
+                        Asset(
+                            type=AssetType.TECH,
+                            value=url,
+                            source=self.name,
+                            target=result.target,
+                            meta={"tech": tech.lower()},
+                        )
+                    )
         return assets

@@ -50,7 +50,11 @@ class CariddiTool(AbstractTool):
             )
         except FileNotFoundError:
             return ScanResult(
-                tool=self.name, target=target, duration=0.0, status=ScanStatus.FAILED, error=f"Binary not found: {self.binary}"
+                tool=self.name,
+                target=target,
+                duration=0.0,
+                status=ScanStatus.FAILED,
+                error=f"Binary not found: {self.binary}",
             )
         except subprocess.TimeoutExpired:
             return ScanResult(
@@ -109,5 +113,6 @@ class CariddiTool(AbstractTool):
     def extract_assets(self, result: ScanResult) -> list[Asset]:
         return [
             Asset(type=AssetType.URL, value=f.raw["url"], source=self.name, target=result.target)
-            for f in result.findings if f.raw.get("url", "").startswith("http")
+            for f in result.findings
+            if f.raw.get("url", "").startswith("http")
         ]
